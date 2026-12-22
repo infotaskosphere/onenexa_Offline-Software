@@ -32,6 +32,30 @@ function getJson(p, timeoutMs = 4000) {
   });
 }
 
+const certName = (c) => (c && (c.holder_name || c.subject_cn || c.name || c.cn)) || 'A DSC';
+
+/**
+ * What changed on this computer between two looks, as short notices for the person (shown as the software's own
+ * notifications): a DSC plugged in or taken out, the shared folder set or gone, the agent connected or cut off.
+ * The first look after starting only sets the baseline, so nothing is announced at start-up.
+ */
+function notices(prev, next) {
+  if (!prev) return [];
+  const out = [];
+  const names = (s) => new Set((s.dsc || []).map(certName));
+  const a = names(prev), b = names(next);
+  for (const n of b) if (!a.has(n)) out.push({ kind: 'dsc_in', text: `DSC plugged in: ${n}` });
+  for (const n of a) if (!b.has(n)) out.push({ kind: 'dsc_out', text: `DSC taken out: ${n}` });
+  if (prev.folder !== next.folder) {
+    out.push(next.folder
+      ? { kind: 'folder', text: `Documents Depot folder shared: ${next.folder}` }
+      : { kind: 'folder_off', text: 'The Documents Depot folder is no longer shared from this computer.' });
+  }
+  if (prev.connected && !next.connected) out.push({ kind: 'cut_off', text: 'This computer is no longer connected to OneNexa. Sign in again to reconnect it.' });
+  if (!prev.connected && next.connected) out.push({ kind: 'connected', text: `This computer is connected to OneNexa${next.user ? ` for ${next.user}` : ''}.` });
+  return out;
+}
+
 /**
  * @param {object} o
  * @param {string} o.agentDir     folder holding agent.js
@@ -45,7 +69,7 @@ function create({ agentDir, dataDir, execPath, api, logger = console, env = {} }
   let stopping = false;
   let restarts = 0;
   let lastCode = null;
-  const state = { running: false, external: false, connected: false, user: null, dsc: null };
+  const state = { running: false, external: false, connected: false, user: null, dsc: null, folder: null, seen: false };
 
   async function alreadyRunning() {
     const r = await getJson('/health');
@@ -94,6 +118,7 @@ function create({ agentDir, dataDir, execPath, api, logger = console, env = {} }
     if (r && r.data) {
       state.connected = !!r.data.connected;
       state.user = r.data.user_name || null;
+      state.folder = r.data.folder || null;
     }
     if (state.connected) return state;
     const p = await getJson('/pair/pending');
@@ -109,10 +134,22 @@ function create({ agentDir, dataDir, execPath, api, logger = console, env = {} }
     return state;
   }
 
+  let last = null;
   async function refresh() {
     const s = await getJson('/dsc-status');
-    state.dsc = s && s.data && s.data.plugged ? (s.data.certs && s.data.certs.length ? s.data.certs : [s.data.cert]).filter(Boolean) : [];
+    if (!s) return state;                        // agent not answering (starting or restarting): keep what we had
+    state.dsc = s.data && s.data.plugged ? (s.data.certs && s.data.certs.length ? s.data.certs : [s.data.cert]).filter(Boolean) : [];
+    state.seen = true;
     return state;
+  }
+
+  /** Notices since the last call (empty the first time). */
+  function changes() {
+    if (!state.seen) return [];
+    const now = { dsc: state.dsc || [], folder: state.folder, connected: state.connected, user: state.user };
+    const out = notices(last, now);
+    last = now;
+    return out;
   }
 
   function stop() {
@@ -120,7 +157,7 @@ function create({ agentDir, dataDir, execPath, api, logger = console, env = {} }
     if (child) { try { child.kill(); } catch { /* gone */ } }
   }
 
-  return { start, stop, connect, refresh, state: () => ({ ...state }), _external: () => external };
+  return { start, stop, connect, refresh, changes, state: () => ({ ...state }), _external: () => external };
 }
 
-module.exports = { create, PORT, AGENT_URL };
+module.exports = { create, notices, certName, PORT, AGENT_URL };

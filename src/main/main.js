@@ -42,14 +42,36 @@ function startAgent() {
   const tick = async () => {
     if (!agentHost) return;
     try { await agentHost.connect(); await agentHost.refresh(); } catch { /* next time */ }
+    for (const n of agentHost.changes()) notify(n.text);
     updateTray();
   };
   setTimeout(tick, 8000);
-  setInterval(tick, 30000);
+  setInterval(tick, 15000);
+}
+
+function trayMenu() {
+  const a = agentHost ? agentHost.state() : {};
+  const dsc = a.dsc || [];
+  const office = [];
+  if (a.running || a.external) {
+    office.push({ label: a.connected ? `This computer: connected${a.user ? ` (${a.user})` : ''}` : 'This computer: connecting…', enabled: false });
+    office.push({ label: dsc.length ? `DSCs plugged in: ${dsc.length}` : 'No DSC plugged in', enabled: false });
+    for (const c of dsc.slice(0, 5)) office.push({ label: `   ${agentHostMod.certName(c)}`, enabled: false });
+    office.push({ label: a.folder ? `Depot folder: ${a.folder}` : 'Depot folder: not shared', enabled: false });
+    office.push({ type: 'separator' });
+  }
+  return Menu.buildFromTemplate([
+    { label: 'Open OneNexa', click: () => { win.show(); win.focus(); } },
+    { label: 'Sync now', click: () => syncNow() },
+    { type: 'separator' },
+    ...office,
+    { label: 'Quit', click: () => { app.isQuitting = true; app.quit(); } },
+  ]);
 }
 
 function updateTray() {
   if (!tray) return;
+  try { tray.setContextMenu(trayMenu()); } catch { /* ignore */ }
   const a = agentHost ? agentHost.state() : {};
   const waiting = session ? session.sync.status().waiting : 0;
   const dsc = (a.dsc || []).map((c) => c.holder_name).filter(Boolean);
@@ -161,12 +183,7 @@ function createTray() {
   try {
     const icon = nativeImage.createFromPath(path.join(__dirname, '..', '..', 'build', 'icon.png')).resize({ width: 16, height: 16 });
     tray = new Tray(icon);
-    tray.setContextMenu(Menu.buildFromTemplate([
-      { label: 'Open OneNexa', click: () => { win.show(); win.focus(); } },
-      { label: 'Sync now', click: () => syncNow() },
-      { type: 'separator' },
-      { label: 'Quit', click: () => { app.isQuitting = true; app.quit(); } },
-    ]));
+    tray.setContextMenu(trayMenu());
     tray.on('click', () => { win.show(); win.focus(); });
   } catch { tray = null; }
 }

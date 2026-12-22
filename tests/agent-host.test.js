@@ -54,3 +54,14 @@ test('the agent inside the software is started embedded, connected with the sign
     await wait(300);
   }
 });
+
+test('changes on this computer become short notices; nothing is announced at start-up', () => {
+  const { notices } = require('../src/main/agentHost');
+  const base = { dsc: [{ holder_name: 'RITA MANISH GOSWAMI' }], folder: null, connected: true, user: 'Parth' };
+  assert.deepEqual(notices(null, base), []);
+  const next = { ...base, dsc: [{ holder_name: 'PARTHESHKUMAR MANISH GOSWAMI' }], folder: 'D:\\Clients' };
+  assert.deepEqual(notices(base, next).map((n) => n.kind), ['dsc_in', 'dsc_out', 'folder']);
+  assert.match(notices(base, next)[0].text, /PARTHESHKUMAR/);
+  assert.deepEqual(notices(next, { ...next, connected: false }).map((n) => n.kind), ['cut_off']);
+  assert.deepEqual(notices(next, next), []);
+});
