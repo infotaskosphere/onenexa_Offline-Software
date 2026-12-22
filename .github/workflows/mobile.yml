@@ -1,13 +1,12 @@
 name: Build OneNexa mobile app
 
-# Builds the Android app (OneNexa.apk) on every push to main that touches mobile/, and adds it to the release when a
+# Builds the Android app (OneNexa.apk) on every push to main, and adds it to the release when a
 # tag like v0.4.0 is pushed. The iPhone app needs an Apple Developer account to be installed (see mobile/README.md);
 # this checks that its Xcode project can be made and built for the simulator.
 on:
   push:
     branches: [main]
     tags: ['v*']
-    paths: ['mobile/**', '.github/workflows/mobile.yml']
   workflow_dispatch:
 
 permissions:
