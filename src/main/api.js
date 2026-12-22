@@ -35,7 +35,11 @@ function create({ getToken, base = DEFAULT_BASE, timeoutMs = 30000, onUnauthoriz
           if (res.statusCode === 401) { onUnauthorized(); return reject(new Offline('Signed out: sign in again to sync.')); }
           if (res.statusCode >= 500 || res.statusCode === 429) return reject(new Offline(`OneNexa is busy (${res.statusCode}).`));
           if (res.statusCode >= 400) {
-            const e = new Error((data && (data.detail || data.message)) || `Refused (${res.statusCode})`);
+            const d = data && (data.detail || data.message);
+            // a structured answer ({ message, kind }) or a list of field errors still reads as a sentence
+            const text = typeof d === 'string' ? d : d && d.message ? d.message
+              : Array.isArray(d) ? d.map((x) => x && (x.msg || x.message)).filter(Boolean).join('; ') : '';
+            const e = new Error(text || `Refused (${res.statusCode})`);
             e.status = res.statusCode;
             e.detail = data && data.detail;
             return reject(e);
