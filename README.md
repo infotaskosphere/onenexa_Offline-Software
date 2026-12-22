@@ -66,3 +66,7 @@ System Settings → Privacy & Security. A code-signing certificate (Windows) and
 3. WhatsApp chat history and the Documents Depot file list on the office computer.
 4. Mobile app (Android and iPhone) from the same screens.
 5. Signing, auto-update, and backups of each firm's data as files.
+
+## Mobile app
+
+`mobile/` is OneNexa for Android and iPhone (Capacitor). See `mobile/README.md`. GitHub Actions builds `OneNexa.apk`.

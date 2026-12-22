@@ -1,0 +1,13 @@
+{
+  "appId": "in.onenexa.app",
+  "appName": "OneNexa",
+  "webDir": "www",
+  "server": {
+    "url": "https://onenexa.in",
+    "allowNavigation": ["onenexa.in", "*.onenexa.in"],
+    "errorPath": "offline.html",
+    "androidScheme": "https"
+  },
+  "android": { "allowMixedContent": false },
+  "ios": { "contentInset": "automatic" }
+}

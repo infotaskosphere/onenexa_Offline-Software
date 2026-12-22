@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>OneNexa — offline</title>
+<style>
+  body { margin:0; font-family:-apple-system,system-ui,"Segoe UI",Roboto,sans-serif; background:#f1f5f9; color:#0f172a;
+         min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px; box-sizing:border-box; }
+  .card { background:#fff; border-radius:18px; padding:28px 24px; max-width:360px; text-align:center; box-shadow:0 10px 30px rgba(15,23,42,.08); }
+  h1 { font-size:20px; margin:14px 0 6px; } p { color:#475569; font-size:15px; line-height:1.45; margin:0 0 18px; }
+  button { font:inherit; font-weight:600; background:#1d4ed8; color:#fff; border:0; border-radius:10px; padding:12px 22px; width:100%; }
+  small { display:block; color:#94a3b8; margin-top:12px; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <img src="onenexa-icon.png" width="64" height="64" alt="">
+    <h1>You're offline</h1>
+    <p>OneNexa needs the internet on this phone. Your tasks, registers and chats are safe in OneNexa and will be here when you're back online.</p>
+    <button id="retry">Try again</button>
+    <small id="note">This page tries again by itself when the connection comes back.</small>
+  </div>
+<script>
+  function go() { location.href = 'https://onenexa.in'; }
+  document.getElementById('retry').onclick = go;
+  window.addEventListener('online', go);
+  setInterval(function () { if (navigator.onLine) fetch('https://onenexa.in/', { method: 'HEAD', mode: 'no-cors', cache: 'no-store' }).then(go, function () {}); }, 15000);
+</script>
+</body>
+</html>
