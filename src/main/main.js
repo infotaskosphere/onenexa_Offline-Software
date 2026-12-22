@@ -1,0 +1,175 @@
+'use strict';
+
+/**
+ * OneNexa for Windows and Mac.
+ *
+ * Online: the full OneNexa web app in its own window, so every feature works exactly as on onenexa.in.
+ * Offline: this computer's copy of the person's tasks and to-dos, which they can keep working on. Changes sync back to
+ * OneNexa (and so to the firm's MongoDB and every other user) as soon as the internet is back.
+ *
+ * The sign-in is the web app's own: once the person signs in in the window, the software uses the same sign-in to
+ * keep the offline copy fresh. Nothing is stored in MongoDB by this program directly.
+ */
+
+const path = require('path');
+const { app, BrowserWindow, ipcMain, net, Menu, Tray, nativeImage, shell, safeStorage, Notification } = require('electron');
+const storeMod = require('./store');
+const syncMod = require('./sync');
+const apiMod = require('./api');
+const secret = require('./secret');
+
+const WEB_URL = process.env.ONENEXA_WEB_URL || 'https://onenexa.in';
+const SYNC_EVERY_MS = 60 * 1000;
+const TOKEN_CHECK_MS = 20 * 1000;
+
+let win = null;
+let tray = null;
+let token = null;
+let session = null;          // { userId, store, sync }
+let showingOffline = false;
+let lastStatus = {};
+
+if (!app.requestSingleInstanceLock()) app.quit();
+app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
+
+const keep = secret.create({ safeStorage, dir: () => app.getPath('userData') });
+
+function online() { try { return net.isOnline(); } catch { return true; } }
+
+async function whoIs(newToken) {
+  const fromToken = apiMod.userFromToken(newToken);
+  if (fromToken) return fromToken;
+  try {
+    const me = await apiMod.create({ getToken: () => newToken }).get('/auth/me');
+    return me && me.id ? String(me.id) : null;
+  } catch { return null; }
+}
+
+async function openSession(newToken, knownUserId) {
+  const userId = knownUserId || await whoIs(newToken);
+  if (!userId) return;
+  token = newToken;
+  keep.save('token', newToken);
+  if (session && session.userId === userId) return;
+  const store = storeMod.create(path.join(app.getPath('userData'), 'offline', userId.replace(/[^\w.-]/g, '_')));
+  const api = apiMod.create({ getToken: () => token, onUnauthorized: () => { token = null; keep.remove('token'); } });
+  session = { userId, store, sync: syncMod.create({ store, api }) };
+  keep.save('user', userId);
+  syncSoon();
+}
+
+// The web app keeps its sign-in in sessionStorage or localStorage under "token".
+async function readWebToken() {
+  if (!win || showingOffline) return;
+  try {
+    const t = await win.webContents.executeJavaScript(
+      "(function(){try{return sessionStorage.getItem('token')||localStorage.getItem('token')||''}catch(e){return ''}})()", true);
+    if (t && t !== token) await openSession(t);
+  } catch { /* page still loading */ }
+}
+
+let syncTimer = null;
+function syncSoon(delay = 1500) {
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(syncNow, delay);
+}
+async function syncNow() {
+  if (!session || !token || !online()) return report();
+  try {
+    lastStatus = { ...(await session.sync.syncNow()), ok: true, at: new Date().toISOString() };
+    if (lastStatus.sent) notify(`${lastStatus.sent} offline change${lastStatus.sent === 1 ? '' : 's'} sent to OneNexa.`);
+  } catch (e) {
+    lastStatus = { ok: false, error: e.message, at: new Date().toISOString(), ...session.sync.status() };
+  }
+  report();
+}
+function report() {
+  const s = session ? { ...session.sync.status(), ...lastStatus } : { signedIn: false };
+  if (win && showingOffline) win.webContents.send('offline:status', { ...s, online: online() });
+  if (tray) tray.setToolTip(s.waiting ? `OneNexa: ${s.waiting} change(s) waiting to sync` : 'OneNexa');
+}
+function notify(body) { try { if (Notification.isSupported()) new Notification({ title: 'OneNexa', body }).show(); } catch { /* ignore */ } }
+
+function showOffline() {
+  if (showingOffline || !win) return;
+  showingOffline = true;
+  win.loadFile(path.join(__dirname, '..', 'renderer', 'offline.html'));
+}
+function showOnline() {
+  if (!win) return;
+  showingOffline = false;
+  win.loadURL(WEB_URL);
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1400, height: 900, minWidth: 980, minHeight: 640, title: 'OneNexa', show: false,
+    icon: path.join(__dirname, '..', '..', 'build', 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, '..', 'preload', 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  win.once('ready-to-show', () => win.show());
+  // Links to other sites open in the normal browser.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith(WEB_URL)) return { action: 'allow' };
+    shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('did-fail-load', (_e, code, _desc, url, isMain) => {
+    if (isMain && String(url).startsWith(WEB_URL) && code !== -3) showOffline();   // -3: a cancelled load
+  });
+  win.webContents.on('did-finish-load', () => { if (!showingOffline) readWebToken(); else report(); });
+  win.on('close', (e) => {                       // closing keeps it in the tray, so sync goes on
+    if (!app.isQuitting && process.platform === 'win32') { e.preventDefault(); win.hide(); }
+  });
+  if (online()) showOnline(); else showOffline();
+}
+
+function createTray() {
+  try {
+    const icon = nativeImage.createFromPath(path.join(__dirname, '..', '..', 'build', 'icon.png')).resize({ width: 16, height: 16 });
+    tray = new Tray(icon);
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: 'Open OneNexa', click: () => { win.show(); win.focus(); } },
+      { label: 'Sync now', click: () => syncNow() },
+      { type: 'separator' },
+      { label: 'Quit', click: () => { app.isQuitting = true; app.quit(); } },
+    ]));
+    tray.on('click', () => { win.show(); win.focus(); });
+  } catch { tray = null; }
+}
+
+// ── The offline page asks for its data through these ──
+ipcMain.handle('offline:list', (_e, kind) => (session ? session.store.list(kind).map((r) => ({ ...r.data, _dirty: !!r.dirty })) : []));
+ipcMain.handle('offline:change', (_e, op) => {
+  if (!session) throw new Error('Sign in to OneNexa once while online, so this computer has your copy.');
+  const r = session.sync.change(op);
+  syncSoon();
+  return r ? r.data : null;
+});
+ipcMain.handle('offline:status', () => ({ ...(session ? { ...session.sync.status(), ...lastStatus, signedIn: true } : { signedIn: false }), online: online() }));
+ipcMain.handle('offline:conflicts', () => (session ? session.store.conflicts() : []));
+ipcMain.handle('offline:clearConflicts', () => { if (session) session.store.setConflicts([]); return true; });
+ipcMain.handle('offline:goOnline', () => { if (online()) showOnline(); return online(); });
+
+app.whenReady().then(() => {
+  // Offline at start: open the last person's copy with the saved sign-in; OneNexa checks it at the next sync.
+  const saved = keep.load('token');
+  if (saved) openSession(saved, keep.load('user'));
+  createWindow();
+  createTray();
+  setInterval(readWebToken, TOKEN_CHECK_MS);
+  setInterval(syncNow, SYNC_EVERY_MS);
+  // Back online while the offline page is open: send the changes, then return to the full web app.
+  let wasOnline = online();
+  setInterval(async () => {
+    const now = online();
+    if (now && !wasOnline) { await syncNow(); if (showingOffline) showOnline(); }
+    if (!now && wasOnline && !showingOffline) showOffline();
+    wasOnline = now;
+    if (showingOffline) report();
+  }, 5000);
+});
+
+app.on('before-quit', () => { app.isQuitting = true; });
+app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+app.on('activate', () => { if (win) win.show(); else createWindow(); });

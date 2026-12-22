@@ -1,0 +1,120 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const storeMod = require('../src/main/store');
+const syncMod = require('../src/main/sync');
+
+/** A pretend OneNexa: tasks and to-dos in memory, with the same routes. */
+function fakeOneNexa() {
+  const db = { tasks: {}, todos: {} };
+  let n = 0;
+  let up = true;
+  const calls = [];
+  const stamp = () => new Date(Date.parse('2026-12-22T08:00:00Z') + (++n) * 1000).toISOString();
+  const kindOf = (p) => (p.startsWith('/tasks') ? 'tasks' : 'todos');
+  const idOf = (p) => decodeURIComponent(p.split('/')[2] || '');
+  async function request(method, p, body) {
+    calls.push([method, p, body]);
+    if (!up) throw new syncMod.Offline('no internet');
+    const kind = kindOf(p);
+    if (method === 'GET') return Object.values(db[kind]);
+    if (method === 'POST') { const id = `srv-${n + 1}`; const at = stamp(); db[kind][id] = { ...body, id, created_at: at, updated_at: at }; return db[kind][id]; }
+    const id = idOf(p);
+    if (!db[kind][id]) throw Object.assign(new Error('Task not found'), { status: 404, detail: 'Task not found' });
+    if (method === 'PATCH') { db[kind][id] = { ...db[kind][id], ...body, updated_at: stamp() }; return db[kind][id]; }
+    if (method === 'DELETE') { delete db[kind][id]; return { ok: true }; }
+  }
+  return { db, calls, setUp: (v) => { up = v; }, stamp,
+    api: { request, get: (p) => request('GET', p), post: (p, b) => request('POST', p, b) } };
+}
+
+function setup() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'onenexa-'));
+  const one = fakeOneNexa();
+  const store = storeMod.create(dir);
+  const sync = syncMod.create({ store, api: one.api });
+  return { one, store, sync, dir };
+}
+
+test('the copy is refreshed from OneNexa, and shows what everyone sees', async () => {
+  const { one, store, sync } = setup();
+  one.db.tasks.t1 = { id: 't1', title: 'GSTR-3B for Mehta', status: 'pending', updated_at: one.stamp() };
+  one.db.todos.d1 = { id: 'd1', title: 'Call bank', is_completed: false, updated_at: one.stamp() };
+  await sync.refresh();
+  assert.deepEqual(store.list('tasks').map((r) => r.data.title), ['GSTR-3B for Mehta']);
+  assert.deepEqual(store.list('todos').map((r) => r.data.title), ['Call bank']);
+  assert.ok(store.meta().refreshed_at);
+});
+
+test('work done offline is kept on this computer and sent in order when the internet is back', async () => {
+  const { one, store, sync } = setup();
+  one.db.tasks.t1 = { id: 't1', title: 'Audit file', status: 'pending', updated_at: one.stamp() };
+  await sync.refresh();
+  one.setUp(false);
+  const made = sync.change({ kind: 'tasks', action: 'create', fields: { title: 'New ROC filing', priority: 'high', status: 'pending' } });
+  sync.change({ kind: 'tasks', action: 'update', id: made.id, fields: { status: 'in_progress' } });   // edited before it was ever sent
+  sync.change({ kind: 'tasks', action: 'update', id: 't1', fields: { status: 'completed' } });
+  sync.change({ kind: 'todos', action: 'create', fields: { title: 'Collect DSC' } });
+  await assert.rejects(sync.push(), syncMod.Offline);                 // no internet: nothing lost
+  assert.equal(store.outbox().length, 4);
+  assert.equal(store.get('tasks', 't1').data.status, 'completed');    // shown at once on this computer
+  one.setUp(true);
+  const r = await sync.syncNow();
+  assert.equal(r.sent, 4);
+  assert.equal(r.waiting, 0);
+  const created = Object.values(one.db.tasks).find((t) => t.title === 'New ROC filing');
+  assert.equal(created.status, 'in_progress');                         // the later edit followed the new id
+  assert.equal(one.db.tasks.t1.status, 'completed');
+  assert.ok(Object.values(one.db.todos).some((t) => t.title === 'Collect DSC'));
+  assert.ok(!store.list('tasks').some((r2) => r2.id.startsWith(syncMod.LOCAL_PREFIX)));   // real ids now
+  // OneNexa's own fields are never sent back.
+  assert.ok(one.calls.filter((c) => c[0] !== 'GET').every((c) => !c[2] || (!('updated_at' in c[2]) && !('id' in c[2]))));
+});
+
+test('an offline edit does not overwrite a newer change someone else made in OneNexa', async () => {
+  const { one, store, sync } = setup();
+  one.db.tasks.t1 = { id: 't1', title: 'TDS return', status: 'pending', updated_at: one.stamp() };
+  await sync.refresh();
+  sync.change({ kind: 'tasks', action: 'update', id: 't1', fields: { status: 'completed' } });   // offline here
+  one.db.tasks.t1 = { ...one.db.tasks.t1, status: 'in_progress', assigned_to_name: 'Riya', updated_at: one.stamp() };   // a colleague, meanwhile
+  await sync.refresh();                                                  // sees their version, keeps ours on top
+  assert.equal(store.get('tasks', 't1').data.status, 'completed');
+  const r = await sync.syncNow();
+  assert.equal(one.db.tasks.t1.status, 'in_progress');                  // theirs kept
+  assert.equal(r.conflicts, 1);
+  assert.match(store.conflicts()[0].reason, /someone else/);
+  assert.equal(store.get('tasks', 't1').data.status, 'in_progress');
+});
+
+test('a change OneNexa refuses is set aside, not retried for ever', async () => {
+  const { one, store, sync } = setup();
+  one.db.todos.d1 = { id: 'd1', title: 'Old to-do', updated_at: one.stamp() };
+  await sync.refresh();
+  sync.change({ kind: 'todos', action: 'update', id: 'd1', fields: { is_completed: true } });
+  delete one.db.todos.d1;                                                // removed on the web meanwhile
+  const r = await sync.syncNow();
+  assert.equal(r.waiting, 0);
+  assert.equal(store.conflicts().length, 1);
+  assert.match(store.conflicts()[0].reason, /not found/i);
+});
+
+test('a to-do added and deleted while offline never reaches OneNexa', async () => {
+  const { one, store, sync } = setup();
+  const made = sync.change({ kind: 'todos', action: 'create', fields: { title: 'Typo' } });
+  sync.change({ kind: 'todos', action: 'delete', id: made.id });
+  assert.equal(store.outbox().length, 0);
+  await sync.syncNow();
+  assert.equal(Object.keys(one.db.todos).length, 0);
+});
+
+test('the copy survives a restart (files on this computer)', async () => {
+  const { store, sync, dir } = setup();
+  sync.change({ kind: 'todos', action: 'create', fields: { title: 'Survives' } });
+  const again = storeMod.create(dir);
+  assert.deepEqual(again.list('todos').map((r) => r.data.title), ['Survives']);
+  assert.equal(again.outbox().length, 1);
+  assert.ok(store);
+});

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<title>OneNexa — offline</title>
+<style>
+  :root { --navy:#0d3b66; --blue:#1d4ed8; --ink:#0f172a; --muted:#64748b; --line:#e2e8f0; --bg:#f5f7fb; --amber:#b45309; --green:#047857; }
+  * { box-sizing: border-box; }
+  body { margin:0; font: 14px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:var(--navy); color:#fff; padding:18px 28px; display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:20px; }
+  header p { margin:2px 0 0; opacity:.85; font-size:13px; }
+  .pill { border-radius:999px; padding:5px 12px; font-size:12px; font-weight:700; background:rgba(255,255,255,.14); }
+  .pill.ok { background:#10b981; }
+  button { font:inherit; cursor:pointer; border-radius:8px; border:1px solid var(--line); background:#fff; padding:7px 12px; }
+  button.primary { background:var(--blue); color:#fff; border-color:var(--blue); font-weight:600; }
+  button:disabled { opacity:.55; cursor:default; }
+  main { max-width:1100px; margin:22px auto; padding:0 20px; display:grid; gap:18px; }
+  .tabs { display:flex; gap:6px; }
+  .tabs button[aria-selected="true"] { background:var(--navy); color:#fff; border-color:var(--navy); font-weight:600; }
+  section.card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px 18px; }
+  form.add { display:flex; gap:8px; flex-wrap:wrap; }
+  form.add input, form.add select { font:inherit; padding:7px 10px; border:1px solid #cbd5e1; border-radius:8px; }
+  form.add input[name=title] { flex:1 1 280px; }
+  ul.list { list-style:none; margin:12px 0 0; padding:0; }
+  ul.list li { display:flex; align-items:center; gap:10px; padding:9px 4px; border-bottom:1px solid var(--line); }
+  ul.list li:last-child { border-bottom:0; }
+  .title { flex:1; min-width:0; }
+  .title b { font-weight:600; }
+  .done .title b { text-decoration:line-through; color:var(--muted); }
+  .meta { color:var(--muted); font-size:12px; }
+  .wait { color:var(--amber); font-size:11px; font-weight:700; white-space:nowrap; }
+  select.status { font:inherit; padding:4px 8px; border:1px solid #cbd5e1; border-radius:6px; }
+  .note { border-radius:10px; padding:10px 14px; font-size:13px; }
+  .note.amber { background:#fffbeb; border:1px solid #fcd34d; color:#92400e; }
+  .note.red { background:#fef2f2; border:1px solid #fecaca; color:#991b1b; }
+  .empty { color:var(--muted); padding:14px 4px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>OneNexa — working offline</h1>
+    <p id="sub">You're not connected to the internet. Your tasks and to-dos are saved on this computer and go to OneNexa when you're back online.</p>
+  </div>
+  <div style="display:flex;gap:10px;align-items:center">
+    <span class="pill" id="pill">Offline</span>
+    <button id="back" class="primary" hidden>Open the full OneNexa</button>
+  </div>
+</header>
+<main>
+  <div id="notes"></div>
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-tab="tasks">Tasks</button>
+    <button role="tab" aria-selected="false" data-tab="todos">To-dos</button>
+  </div>
+  <section class="card">
+    <form class="add" id="add">
+      <input name="title" placeholder="Add a task…" required maxlength="300" autocomplete="off">
+      <input name="due_date" type="date" title="Due date">
+      <select name="priority" id="priority" title="Priority">
+        <option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option><option value="critical">Critical</option>
+      </select>
+      <button class="primary" type="submit">Add</button>
+    </form>
+    <ul class="list" id="list"></ul>
+  </section>
+</main>
+<script src="offline.js"></script>
+</body>
+</html>

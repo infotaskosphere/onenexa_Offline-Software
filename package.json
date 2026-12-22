@@ -1,0 +1,30 @@
+{
+  "name": "onenexa-offline-software",
+  "productName": "OneNexa",
+  "version": "0.1.0",
+  "description": "OneNexa as computer software for Windows and Mac: the full OneNexa web app in its own window, with an offline copy of tasks and to-dos that syncs back to OneNexa.",
+  "main": "src/main/main.js",
+  "author": "OneNexa",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/*.test.js",
+    "dist:win": "electron-builder --win --publish never",
+    "dist:mac": "electron-builder --mac --publish never"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "in.onenexa.desktop",
+    "productName": "OneNexa",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["src/**/*", "package.json"],
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "build/icon.png" },
+    "nsis": { "oneClick": true, "perMachine": false, "artifactName": "OneNexaSetup-${version}.exe" },
+    "mac": { "target": [{ "target": "dmg", "arch": ["x64", "arm64"] }], "category": "public.app-category.business", "icon": "build/icon.png",
+             "artifactName": "OneNexa-${version}-${arch}.dmg" }
+  }
+}
