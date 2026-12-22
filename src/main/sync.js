@@ -36,8 +36,10 @@ async function allPages(api, path) {
 const KIND_API = {
   tasks: { list: '/tasks', create: '/tasks', one: (id) => `/tasks/${encodeURIComponent(id)}`, update: 'PATCH' },
   todos: { list: '/todos', create: '/todos', one: (id) => `/todos/${encodeURIComponent(id)}`, update: 'PATCH' },
-  dsc: { list: (api) => allPages(api, '/dsc'), create: '/dsc', one: (id) => `/dsc/${encodeURIComponent(id)}`, update: 'PUT' },
-  documents: { list: '/documents', create: '/documents', one: (id) => `/documents/${encodeURIComponent(id)}`, update: 'PUT' },
+  // PUT routes that take the whole record, IN/OUT log included: an edit starts from OneNexa's latest copy, or the log
+  // would be wiped.
+  dsc: { list: (api) => allPages(api, '/dsc'), create: '/dsc', one: (id) => `/dsc/${encodeURIComponent(id)}`, update: 'PUT', fresh: true },
+  documents: { list: '/documents', create: '/documents', one: (id) => `/documents/${encodeURIComponent(id)}`, update: 'PUT', fresh: true },
   clients: { list: '/clients', create: '/clients', one: (id) => `/clients/${encodeURIComponent(id)}`, update: 'PUT' },
 };
 const LOCAL_PREFIX = 'local-';
@@ -49,10 +51,13 @@ class Offline extends Error {}
 
 /** A record's version: its "updated at" time, or (for records OneNexa keeps no such time for, like the DSC Register)
  *  a fingerprint of its contents. Any difference from the version last seen means someone changed it. */
+// Taking a DSC or document OUT and bringing it IN is an event, not an edit of the record: it never counts as a clash.
+const MOVEMENT_FIELDS = new Set(['movement_log', 'current_status', 'current_location', 'taken_by', 'taken_date']);
+
 function stamp(r) {
   if (!r) return '';
   if (r.updated_at) return String(r.updated_at);
-  const keys = Object.keys(r).filter((k) => !k.startsWith('_')).sort();
+  const keys = Object.keys(r).filter((k) => !k.startsWith('_') && !MOVEMENT_FIELDS.has(k)).sort();
   return 'h:' + crypto.createHash('sha1').update(JSON.stringify(keys.map((k) => [k, r[k]]))).digest('hex');
 }
 
@@ -115,6 +120,19 @@ function create({ store, api, now = () => new Date().toISOString(), newId = () =
       store.setOutbox(out);
       return rec;
     }
+    if (action === 'movement') {
+      // A DSC or document taken OUT or brought back IN: an event, recorded in OneNexa's movement log when sent.
+      if (!['dsc', 'documents'].includes(kind)) throw new Error('Only DSCs and documents move IN and OUT.');
+      const type = String(fields.movement_type || '').toUpperCase();
+      if (!['IN', 'OUT'].includes(type)) throw new Error('Choose IN or OUT.');
+      if (!String(fields.person_name || '').trim()) throw new Error('Whose hands is it in? Enter the person\'s name.');
+      const entry = { movement_type: type, person_name: String(fields.person_name).trim(), notes: fields.notes || null, timestamp: at, offline: true };
+      rec = store.put(kind, { ...cur, data: { ...cur.data, current_status: type,
+        current_location: type === 'IN' ? 'with_company' : 'taken_by_client',
+        movement_log: [...(cur.data.movement_log || []), entry] }, dirty: true });
+      store.setOutbox([...store.outbox(), { kind, action, id, fields: entry, at }]);
+      return rec;
+    }
     if (action === 'delete') {
       if (id.startsWith(LOCAL_PREFIX)) {                       // never reached OneNexa: just drop it
         store.remove(kind, id);
@@ -142,6 +160,15 @@ function create({ store, api, now = () => new Date().toISOString(), newId = () =
   /** Send the outbox. Stops (and keeps the rest) when OneNexa can't be reached. */
   async function pushOnce() {
     let sent = 0;
+    const latest = {};                       // OneNexa's current records of a kind, fetched once per push when needed
+    const current = async (kind, id) => {
+      if (!latest[kind]) {
+        const k = KIND_API[kind];
+        const rows = typeof k.list === 'function' ? await k.list(api) : await api.get(k.list);
+        latest[kind] = new Map((Array.isArray(rows) ? rows : []).map((r) => [r.id, r]));
+      }
+      return latest[kind].get(id) || null;
+    };
     for (;;) {
       const out = store.outbox();
       if (!out.length) break;
@@ -157,15 +184,30 @@ function create({ store, api, now = () => new Date().toISOString(), newId = () =
           store.put(op.kind, { ...rec, data: { ...rec.data, ...made }, base_updated_at: stamp(made), dirty: false });
           // Later edits of this record were queued under its temporary id.
           store.setOutbox(out.slice(1).map((o) => (o.id === op.id ? { ...o, id: realId, base: stamp(made) } : o)));
+        } else if (op.action === 'movement') {
+          // An event, not an edit: always recorded (no clash), with when it really happened.
+          const when = new Date(op.at);
+          const note = [op.fields.notes, `Recorded offline at ${isNaN(when) ? op.at : when.toLocaleString('en-IN')}`].filter(Boolean).join(' · ');
+          await api.post(`${k.one(op.id)}/movement`, { movement_type: op.fields.movement_type, person_name: op.fields.person_name, notes: note });
+          delete latest[op.kind];
+          const rec = store.get(op.kind, op.id);
+          if (rec) store.put(op.kind, { ...rec, dirty: store.outbox().slice(1).some((o) => o.id === op.id) });
+          store.setOutbox(out.slice(1));
         } else {
           const rec = store.get(op.kind, op.id);
-          const theirs = rec && rec.server;
+          let theirs = rec && rec.server;
+          if (k.fresh && op.action === 'update') {
+            theirs = await current(op.kind, op.id);
+            if (!theirs) throw Object.assign(new Error('Not found in OneNexa (removed on the web?)'), { status: 404 });
+          }
           if (theirs && op.base && stamp(theirs) !== op.base) {
             // Someone changed it in OneNexa after this computer last saw it: keep theirs, show ours.
             conflict(op, 'Changed by someone else in OneNexa after you edited it offline. Their version was kept.', theirs);
             store.put(op.kind, { id: op.id, data: theirs, base_updated_at: stamp(theirs), dirty: false });
           } else if (op.action === 'update') {
-            const body = k.update === 'PUT' ? clean({ ...(rec ? rec.data : {}), ...op.fields }) : clean(op.fields);
+            const base = k.fresh ? theirs : (rec ? rec.data : {});
+            const body = k.update === 'PUT' ? clean({ ...base, ...op.fields }) : clean(op.fields);
+            if (k.fresh) body.movement_log = theirs.movement_log || [];       // OneNexa's own IN/OUT log, unchanged
             await api.request(k.update, k.one(op.id), body);
             if (rec) store.put(op.kind, { ...rec, dirty: false, server: undefined });
           } else {

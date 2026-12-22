@@ -17,7 +17,7 @@ function el(tag, attrs = {}, ...kids) {
 }
 const day = (v) => { if (!v) return ''; const d = new Date(v); return isNaN(d) ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); };
 
-// The registers and clients are for looking things up while offline (editing them comes in the next phase).
+// The registers and clients: look things up, take a DSC or document OUT / bring it IN, edit notes and contact details.
 const READ_ONLY = {
   dsc: { empty: 'No DSCs in your offline copy.', title: (r) => r.holder_name,
     info: (r) => [r.dsc_type, r.associated_with, r.expiry_date ? `Expires ${day(r.expiry_date)}` : null, r.current_status ? `Status: ${r.current_status}` : null] },
@@ -42,7 +42,14 @@ async function render() {
   if (ro) {
     for (const r of rows.slice(0, 500)) {
       const info = ro.info(r).filter(Boolean).join(' · ');
-      list.append(el('li', {}, el('div', { class: 'title' }, el('b', {}, ro.title(r) || '(no name)'), info ? el('div', { class: 'meta' }, info) : null)));
+      const moves = tab === 'dsc' || tab === 'documents';
+      const st = String(r.current_status || 'IN').toUpperCase();
+      list.append(el('li', {},
+        el('div', { class: 'title' }, el('b', {}, ro.title(r) || '(no name)'), info ? el('div', { class: 'meta' }, info) : null),
+        r._dirty ? el('span', { class: 'wait', title: 'Saved on this computer; goes to OneNexa when you are online' }, 'Waiting to sync') : null,
+        moves ? el('span', { class: `pillst ${st === 'OUT' ? 'out' : 'in'}` }, st) : null,
+        moves ? el('button', { onclick: () => moveDialog(r, st === 'OUT' ? 'IN' : 'OUT') }, st === 'OUT' ? 'Mark IN' : 'Mark OUT') : null,
+        el('button', { onclick: () => editDialog(r) }, 'Edit')));
     }
     if (rows.length > 500) list.append(el('li', { class: 'empty' }, `${rows.length - 500} more: search to find them.`));
     return;
@@ -63,6 +70,49 @@ async function render() {
         : el('button', { title: 'Delete', onclick: () => { if (confirm('Delete this to-do?')) change('delete', r.id); } }, 'Delete'));
     list.append(li);
   }
+}
+
+// ── Small forms (IN/OUT, notes, contact details) ──
+function ask({ title, sub, fields, ok = 'Save' }) {
+  return new Promise((resolve) => {
+    const dlg = $('edit');
+    $('editTitle').textContent = title;
+    $('editSub').textContent = sub || '';
+    $('editOk').textContent = ok;
+    const body = $('editBody');
+    body.replaceChildren(...fields.map((f) => el('label', {}, f.label,
+      f.type === 'textarea' ? el('textarea', { name: f.name, rows: 3 }, f.value || '')
+        : el('input', { name: f.name, value: f.value || '', type: f.type || 'text', required: !!f.required, placeholder: f.placeholder || '' }))));
+    dlg.onclose = () => {
+      if (dlg.returnValue !== 'ok') return resolve(null);
+      const out = {};
+      for (const f of fields) out[f.name] = body.querySelector(`[name="${f.name}"]`).value.trim();
+      resolve(out);
+    };
+    dlg.returnValue = '';
+    dlg.showModal();
+  });
+}
+
+async function moveDialog(r, type) {
+  const v = await ask({
+    title: type === 'OUT' ? 'Mark OUT' : 'Mark IN', sub: READ_ONLY[tab].title(r), ok: type === 'OUT' ? 'Mark OUT' : 'Mark IN',
+    fields: [{ name: 'person_name', label: type === 'OUT' ? 'Given to' : 'Received from', required: true, placeholder: 'Name' },
+             { name: 'notes', label: 'Notes', type: 'textarea' }],
+  });
+  if (v) await change('movement', r.id, { movement_type: type, person_name: v.person_name, notes: v.notes || null });
+}
+
+async function editDialog(r) {
+  const fields = tab === 'clients'
+    ? [{ name: 'phone', label: 'Phone', value: r.phone || r.mobile || '', type: 'tel' }, { name: 'email', label: 'E-mail', value: r.email || '', type: 'email' },
+       { name: 'notes', label: 'Notes', value: r.notes || '', type: 'textarea' }]
+    : [{ name: 'notes', label: 'Notes', value: r.notes || '', type: 'textarea' }];
+  const v = await ask({ title: 'Edit', sub: READ_ONLY[tab].title(r), fields });
+  if (!v) return;
+  const changed = {};
+  for (const [k, val] of Object.entries(v)) if ((r[k] || '') !== val) changed[k] = val;
+  if (Object.keys(changed).length) await change('update', r.id, changed);
 }
 
 async function change(action, id, fields) {

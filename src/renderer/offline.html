@@ -36,6 +36,10 @@
   .note.amber { background:#fffbeb; border:1px solid #fcd34d; color:#92400e; }
   .note.red { background:#fef2f2; border:1px solid #fecaca; color:#991b1b; }
   .empty { color:var(--muted); padding:14px 4px; }
+  #editBody label { display:grid; gap:4px; font-size:13px; font-weight:600; }
+  #editBody input, #editBody textarea, #editBody select { font:inherit; font-weight:400; padding:7px 10px; border:1px solid #cbd5e1; border-radius:8px; }
+  .pillst { font-size:11px; font-weight:700; border-radius:999px; padding:2px 8px; }
+  .pillst.in { background:#dcfce7; color:#166534; } .pillst.out { background:#fee2e2; color:#991b1b; }
 </style>
 </head>
 <body>
@@ -75,6 +79,15 @@
     <ul class="list" id="list"></ul>
   </section>
 </main>
+<dialog id="edit" style="border:0;border-radius:14px;padding:0;width:min(460px,92vw);box-shadow:0 24px 60px rgba(15,23,42,.25)">
+  <form method="dialog" id="editForm" style="margin:0">
+    <div style="background:var(--navy);color:#fff;padding:14px 18px"><b id="editTitle">Edit</b><div id="editSub" style="font-size:12px;opacity:.85"></div></div>
+    <div id="editBody" style="padding:16px 18px;display:grid;gap:10px"></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;background:#f8fafc;border-top:1px solid var(--line)">
+      <button value="cancel" formnovalidate>Cancel</button><button value="ok" class="primary" id="editOk">Save</button>
+    </div>
+  </form>
+</dialog>
 <script src="offline.js"></script>
 </body>
 </html>

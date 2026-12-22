@@ -21,10 +21,17 @@ function fakeOneNexa() {
     if (!up) throw new syncMod.Offline('no internet');
     const kind = kindOf(p);
     if (method === 'GET') return kind === 'dsc' ? { data: Object.values(db.dsc), total: Object.keys(db.dsc).length } : Object.values(db[kind]);
-    if (method === 'POST') { const id = `srv-${n + 1}`; const at = stamp(); db[kind][id] = { ...body, id, created_at: at, updated_at: at }; return db[kind][id]; }
+    if (method === 'POST' && !p.endsWith('/movement')) { const id = `srv-${n + 1}`; const at = stamp(); db[kind][id] = { ...body, id, created_at: at, updated_at: at }; return db[kind][id]; }
     const id = idOf(p);
     if (!db[kind][id]) throw Object.assign(new Error('Task not found'), { status: 404, detail: 'Task not found' });
     if (method === 'PATCH') { db[kind][id] = { ...db[kind][id], ...body, updated_at: stamp() }; return db[kind][id]; }
+    if (method === 'POST' && p.endsWith('/movement')) {          // OneNexa's IN/OUT log
+      const id = decodeURIComponent(p.split('/')[2]);
+      if (!db[kind][id]) throw Object.assign(new Error('DSC not found'), { status: 404 });
+      const log = [...(db[kind][id].movement_log || []), { ...body, recorded_at: stamp() }];
+      db[kind][id] = { ...db[kind][id], current_status: body.movement_type, movement_log: log };
+      return { message: 'ok' };
+    }
     if (method === 'PUT') { db[kind][id] = { ...body, id }; return db[kind][id]; }        // the whole record, as OneNexa's PUT routes want
     if (method === 'DELETE') { delete db[kind][id]; return { ok: true }; }
   }
@@ -133,14 +140,14 @@ test('the DSC Register, Document Register and clients are copied too; a DSC (no 
   // An edit sends the whole DSC record (OneNexa's PUT), keeping fields not changed here.
   sync.change({ kind: 'dsc', action: 'update', id: 'k1', fields: { current_status: 'OUT' } });
   await sync.syncNow();
-  assert.deepEqual(one.db.dsc.k1, { id: 'k1', holder_name: 'RITA MANISH GOSWAMI', dsc_type: 'Class 3', expiry_date: '2028-11-04', current_status: 'OUT' });
+  assert.deepEqual(one.db.dsc.k1, { id: 'k1', holder_name: 'RITA MANISH GOSWAMI', dsc_type: 'Class 3', expiry_date: '2028-11-04', current_status: 'OUT', movement_log: [] });
   // Someone changes the same DSC on the web while this computer has an edit waiting: theirs is kept.
   sync.change({ kind: 'dsc', action: 'update', id: 'k1', fields: { notes: 'with Riya' } });
-  one.db.dsc.k1 = { ...one.db.dsc.k1, current_status: 'IN' };
+  one.db.dsc.k1 = { ...one.db.dsc.k1, expiry_date: '2029-01-01' };       // a real edit on the web
   await sync.refresh();
   const r = await sync.syncNow();
   assert.equal(r.conflicts, 1);
-  assert.equal(one.db.dsc.k1.current_status, 'IN');
+  assert.equal(one.db.dsc.k1.expiry_date, '2029-01-01');
   assert.equal(one.db.dsc.k1.notes, undefined);
 });
 
@@ -152,4 +159,37 @@ test('a register this person may not see is left out, the others still refresh',
   await sync.refresh();
   assert.equal(store.list('tasks').length, 1);
   assert.equal(store.list('documents').length, 0);
+});
+
+test('a DSC taken OUT and brought back IN offline is recorded in OneNexa\'s IN/OUT log, in order, with the real time', async () => {
+  const { one, store, sync } = setup();
+  one.db.dsc.k1 = { id: 'k1', holder_name: 'RITA MANISH GOSWAMI', current_status: 'IN', movement_log: [] };
+  await sync.refresh();
+  one.setUp(false);
+  assert.throws(() => sync.change({ kind: 'dsc', action: 'movement', id: 'k1', fields: { movement_type: 'OUT' } }), /name/);
+  sync.change({ kind: 'dsc', action: 'movement', id: 'k1', fields: { movement_type: 'OUT', person_name: 'Client: Rita', notes: 'For GST filing' } });
+  assert.equal(store.get('dsc', 'k1').data.current_status, 'OUT');      // shown at once on this computer
+  sync.change({ kind: 'dsc', action: 'movement', id: 'k1', fields: { movement_type: 'IN', person_name: 'Riya (office)' } });
+  one.setUp(true);
+  const r = await sync.syncNow();
+  assert.equal(r.waiting, 0);
+  assert.deepEqual(one.db.dsc.k1.movement_log.map((m) => m.movement_type), ['OUT', 'IN']);
+  assert.equal(one.db.dsc.k1.current_status, 'IN');
+  assert.match(one.db.dsc.k1.movement_log[0].notes, /For GST filing · Recorded offline at /);
+  // A notes edit afterwards sends the record without the log (OneNexa keeps the log itself).
+  sync.change({ kind: 'dsc', action: 'update', id: 'k1', fields: { notes: 'Kept in drawer 2' } });
+  await sync.syncNow();
+  assert.equal(one.db.dsc.k1.notes, 'Kept in drawer 2');
+  assert.equal(one.db.dsc.k1.movement_log.length, 2);                     // the IN/OUT log is never wiped
+  assert.equal(store.conflicts().length, 0);                              // our own IN/OUT is not a clash
+});
+
+test('client contact details edited offline go to OneNexa', async () => {
+  const { one, sync } = setup();
+  one.db.clients.p1 = { id: 'p1', company_name: 'Mehta Traders', phone: '9825012345', email: 'old@mehta.in', updated_at: one.stamp() };
+  await sync.refresh();
+  sync.change({ kind: 'clients', action: 'update', id: 'p1', fields: { phone: '9909011111', email: 'accounts@mehta.in' } });
+  await sync.syncNow();
+  assert.equal(one.db.clients.p1.phone, '9909011111');
+  assert.equal(one.db.clients.p1.company_name, 'Mehta Traders');        // the rest of the record kept
 });
