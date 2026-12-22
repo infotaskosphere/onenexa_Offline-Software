@@ -1,7 +1,7 @@
 {
   "name": "onenexa-offline-software",
   "productName": "OneNexa",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "OneNexa as computer software for Windows and Mac: the full OneNexa web app in its own window, the desktop agent built in (DSC reading, Documents Depot folder, WhatsApp media, power-on alerts), and an offline copy of shared records that syncs back to OneNexa.",
   "main": "src/main/main.js",
   "author": "OneNexa",
