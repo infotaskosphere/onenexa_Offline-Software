@@ -14,6 +14,9 @@ This repository is OneNexa as Windows and Mac software. The server, web app and 
   with `npm test` and can be reused by the mobile app.
 - Mind the database size: the Atlas free plan holds 512 MB in all.
 
+- **The desktop agent is copied, not edited here**: change `dsc-agent/` in the main repository, then run
+  `scripts/sync-agent.sh ../tasko-commecial`. Inside the software it runs with `TASKOSPHERE_AGENT_EMBEDDED=1`.
+
 ## Checks before pushing
 - `npm test`
 - GitHub Actions builds the Windows installer and the Mac app; check both pass.

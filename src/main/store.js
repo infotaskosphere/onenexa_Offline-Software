@@ -16,7 +16,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const KINDS = ['tasks', 'todos'];
+const KINDS = ['tasks', 'todos', 'dsc', 'documents', 'clients'];
 
 function create(dir) {
   fs.mkdirSync(dir, { recursive: true });

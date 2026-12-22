@@ -9,22 +9,23 @@ const syncMod = require('../src/main/sync');
 
 /** A pretend OneNexa: tasks and to-dos in memory, with the same routes. */
 function fakeOneNexa() {
-  const db = { tasks: {}, todos: {} };
+  const db = { tasks: {}, todos: {}, dsc: {}, documents: {}, clients: {} };
   let n = 0;
   let up = true;
   const calls = [];
   const stamp = () => new Date(Date.parse('2026-12-22T08:00:00Z') + (++n) * 1000).toISOString();
-  const kindOf = (p) => (p.startsWith('/tasks') ? 'tasks' : 'todos');
+  const kindOf = (p) => p.split('?')[0].split('/')[1];
   const idOf = (p) => decodeURIComponent(p.split('/')[2] || '');
   async function request(method, p, body) {
     calls.push([method, p, body]);
     if (!up) throw new syncMod.Offline('no internet');
     const kind = kindOf(p);
-    if (method === 'GET') return Object.values(db[kind]);
+    if (method === 'GET') return kind === 'dsc' ? { data: Object.values(db.dsc), total: Object.keys(db.dsc).length } : Object.values(db[kind]);
     if (method === 'POST') { const id = `srv-${n + 1}`; const at = stamp(); db[kind][id] = { ...body, id, created_at: at, updated_at: at }; return db[kind][id]; }
     const id = idOf(p);
     if (!db[kind][id]) throw Object.assign(new Error('Task not found'), { status: 404, detail: 'Task not found' });
     if (method === 'PATCH') { db[kind][id] = { ...db[kind][id], ...body, updated_at: stamp() }; return db[kind][id]; }
+    if (method === 'PUT') { db[kind][id] = { ...body, id }; return db[kind][id]; }        // the whole record, as OneNexa's PUT routes want
     if (method === 'DELETE') { delete db[kind][id]; return { ok: true }; }
   }
   return { db, calls, setUp: (v) => { up = v; }, stamp,
@@ -117,4 +118,38 @@ test('the copy survives a restart (files on this computer)', async () => {
   assert.deepEqual(again.list('todos').map((r) => r.data.title), ['Survives']);
   assert.equal(again.outbox().length, 1);
   assert.ok(store);
+});
+
+test('the DSC Register, Document Register and clients are copied too; a DSC (no "updated at") still detects clashes', async () => {
+  const { one, store, sync } = setup();
+  one.db.dsc.k1 = { id: 'k1', holder_name: 'RITA MANISH GOSWAMI', dsc_type: 'Class 3', expiry_date: '2028-11-04', current_status: 'IN' };
+  one.db.documents.c1 = { id: 'c1', document_name: 'Rent agreement', holder_name: 'Mehta' };
+  one.db.clients.p1 = { id: 'p1', company_name: 'Mehta Traders', phone: '9825012345' };
+  await sync.refresh();
+  assert.equal(store.list('dsc')[0].data.holder_name, 'RITA MANISH GOSWAMI');
+  assert.equal(store.list('documents').length, 1);
+  assert.equal(store.list('clients')[0].data.phone, '9825012345');
+  assert.equal(store.list('todos').length, 0);                      // nothing mixed between registers
+  // An edit sends the whole DSC record (OneNexa's PUT), keeping fields not changed here.
+  sync.change({ kind: 'dsc', action: 'update', id: 'k1', fields: { current_status: 'OUT' } });
+  await sync.syncNow();
+  assert.deepEqual(one.db.dsc.k1, { id: 'k1', holder_name: 'RITA MANISH GOSWAMI', dsc_type: 'Class 3', expiry_date: '2028-11-04', current_status: 'OUT' });
+  // Someone changes the same DSC on the web while this computer has an edit waiting: theirs is kept.
+  sync.change({ kind: 'dsc', action: 'update', id: 'k1', fields: { notes: 'with Riya' } });
+  one.db.dsc.k1 = { ...one.db.dsc.k1, current_status: 'IN' };
+  await sync.refresh();
+  const r = await sync.syncNow();
+  assert.equal(r.conflicts, 1);
+  assert.equal(one.db.dsc.k1.current_status, 'IN');
+  assert.equal(one.db.dsc.k1.notes, undefined);
+});
+
+test('a register this person may not see is left out, the others still refresh', async () => {
+  const { one, store } = setup();
+  one.db.tasks.t1 = { id: 't1', title: 'Mine', updated_at: one.stamp() };
+  const api = { ...one.api, get: async (p) => { if (p.startsWith('/documents')) throw Object.assign(new Error('Forbidden'), { status: 403 }); return one.api.get(p); } };
+  const sync = syncMod.create({ store, api });
+  await sync.refresh();
+  assert.equal(store.list('tasks').length, 1);
+  assert.equal(store.list('documents').length, 0);
 });

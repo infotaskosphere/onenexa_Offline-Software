@@ -1,11 +1,18 @@
 # OneNexa — computer software (Windows and Mac)
 
-OneNexa as installable software. Phase 1:
+OneNexa as installable software:
 
 - **The full OneNexa web app in its own window.** Every feature works as on onenexa.in, because it is the same app.
 - **An offline copy of your tasks and to-dos.** When the internet drops, the window switches to the offline view:
   add tasks and to-dos, change a task's status, tick to-dos off. Changes are saved on the computer at once and go to
   OneNexa as soon as the internet is back, so everyone in the firm (web, phone, other computers) sees them.
+- **The desktop agent built in.** DSC reading (including several tokens at once), the Documents Depot folder,
+  WhatsApp photos and files kept on the office computer, and "computer turned on" alerts all run inside the software.
+  It connects itself with the person's sign-in: no pop-up, nothing to approve. If the separate desktop agent is
+  already installed on a computer, the software uses it instead of starting a second copy. The software starts with
+  the computer (in the tray) so alerts and DSC reading work from the start.
+- **Offline registers.** The DSC Register, Document Register and clients are copied too, for looking things up offline
+  (editing them offline comes next).
 - **Nobody's work is overwritten.** If a colleague changed the same task in OneNexa while you were offline, their
   version is kept and your offline change is shown to you instead.
 
@@ -24,14 +31,17 @@ on staff computers could be copied off any of them.
   └───────────────────────────┘  sync   └────────────────────┘        └─────────┘
 ```
 
-WhatsApp photos and files, and the Documents Depot folder, are kept on the office computer by the OneNexa desktop
-app (`dsc-agent` in the main repository); that app will be merged into this software in a later phase.
+The desktop agent's code lives in the main repository (`dsc-agent/`) and is copied into `agent/` here with
+`scripts/sync-agent.sh ../tasko-commecial`; `agent/SOURCE.txt` says which version. Change it there, not here. People who
+use only the web app keep using the separate desktop agent.
 
 ## Layout
 
 | Path | What it is |
 |---|---|
 | `src/main/main.js` | The Electron app: window, tray, sign-in pick-up, switching to offline and back |
+| `src/main/agentHost.js` | Runs the built-in desktop agent and connects it with the person's sign-in |
+| `agent/` | The desktop agent (copied from the main repository) |
 | `src/main/sync.js` | Sync between the offline copy and OneNexa (refresh, offline changes, clashes) |
 | `src/main/store.js` | The offline copy on disk (JSON files now; same interface can become SQLite) |
 | `src/main/api.js` | OneNexa's API with the person's sign-in |
@@ -51,8 +61,8 @@ System Settings → Privacy & Security. A code-signing certificate (Windows) and
 
 ## Next phases
 
-1. More shared records offline: DSC Register, Document Register, clients.
-2. Merge the desktop app (`dsc-agent`): DSC reading, the Documents Depot folder, WhatsApp media, power-on alerts.
+1. Edit the DSC Register, Document Register and clients offline (DSC IN/OUT, notes, contact details).
+2. Show the agent's notices (DSC plugged in, folder shared) as the software's own notifications.
 3. WhatsApp chat history and the Documents Depot file list on the office computer.
 4. Mobile app (Android and iPhone) from the same screens.
 5. Signing, auto-update, and backups of each firm's data as files.

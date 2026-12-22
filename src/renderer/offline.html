@@ -42,7 +42,7 @@
 <header>
   <div>
     <h1>OneNexa — working offline</h1>
-    <p id="sub">You're not connected to the internet. Your tasks and to-dos are saved on this computer and go to OneNexa when you're back online.</p>
+    <p id="sub">You're not connected to the internet. Your tasks, to-dos, DSC Register, Document Register and clients are on this computer. Changes go to OneNexa when you're back online.</p>
   </div>
   <div style="display:flex;gap:10px;align-items:center">
     <span class="pill" id="pill">Offline</span>
@@ -54,8 +54,13 @@
   <div class="tabs" role="tablist">
     <button role="tab" aria-selected="true" data-tab="tasks">Tasks</button>
     <button role="tab" aria-selected="false" data-tab="todos">To-dos</button>
+    <button role="tab" aria-selected="false" data-tab="dsc">DSC Register</button>
+    <button role="tab" aria-selected="false" data-tab="documents">Document Register</button>
+    <button role="tab" aria-selected="false" data-tab="clients">Clients</button>
   </div>
   <section class="card">
+    <input id="search" type="search" placeholder="Search…" autocomplete="off"
+      style="font:inherit;padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;width:100%;margin-bottom:10px">
     <form class="add" id="add">
       <input name="title" placeholder="Add a task…" required maxlength="300" autocomplete="off">
       <input name="due_date" type="date" title="Due date">

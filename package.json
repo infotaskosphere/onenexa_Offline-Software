@@ -1,8 +1,8 @@
 {
   "name": "onenexa-offline-software",
   "productName": "OneNexa",
-  "version": "0.1.0",
-  "description": "OneNexa as computer software for Windows and Mac: the full OneNexa web app in its own window, with an offline copy of tasks and to-dos that syncs back to OneNexa.",
+  "version": "0.2.0",
+  "description": "OneNexa as computer software for Windows and Mac: the full OneNexa web app in its own window, the desktop agent built in (DSC reading, Documents Depot folder, WhatsApp media, power-on alerts), and an offline copy of shared records that syncs back to OneNexa.",
   "main": "src/main/main.js",
   "author": "OneNexa",
   "license": "UNLICENSED",
@@ -20,11 +20,51 @@
   "build": {
     "appId": "in.onenexa.desktop",
     "productName": "OneNexa",
-    "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["src/**/*", "package.json"],
-    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "build/icon.png" },
-    "nsis": { "oneClick": true, "perMachine": false, "artifactName": "OneNexaSetup-${version}.exe" },
-    "mac": { "target": [{ "target": "dmg", "arch": ["x64", "arm64"] }], "category": "public.app-category.business", "icon": "build/icon.png",
-             "artifactName": "OneNexa-${version}-${arch}.dmg" }
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "agent/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "OneNexaSetup-${version}.exe"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.business",
+      "icon": "build/icon.png",
+      "artifactName": "OneNexa-${version}-${arch}.dmg"
+    },
+    "asarUnpack": [
+      "agent/**/*"
+    ]
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.18.2"
   }
 }

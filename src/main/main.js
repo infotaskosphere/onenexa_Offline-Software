@@ -17,6 +17,7 @@ const storeMod = require('./store');
 const syncMod = require('./sync');
 const apiMod = require('./api');
 const secret = require('./secret');
+const agentHostMod = require('./agentHost');
 
 const WEB_URL = process.env.ONENEXA_WEB_URL || 'https://onenexa.in';
 const SYNC_EVERY_MS = 60 * 1000;
@@ -28,6 +29,36 @@ let token = null;
 let session = null;          // { userId, store, sync }
 let showingOffline = false;
 let lastStatus = {};
+let agentHost = null;
+
+// The desktop agent, inside the software (asar-unpacked in the installed app, so it can run as its own process).
+function startAgent() {
+  const dir = path.join(__dirname, '..', '..', 'agent').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
+  agentHost = agentHostMod.create({
+    agentDir: dir, dataDir: path.join(app.getPath('userData'), 'agent'), execPath: process.execPath,
+    api: () => (session && token ? session.api : null),
+  });
+  agentHost.start().catch((e) => console.warn('[agent] could not start:', e.message));
+  const tick = async () => {
+    if (!agentHost) return;
+    try { await agentHost.connect(); await agentHost.refresh(); } catch { /* next time */ }
+    updateTray();
+  };
+  setTimeout(tick, 8000);
+  setInterval(tick, 30000);
+}
+
+function updateTray() {
+  if (!tray) return;
+  const a = agentHost ? agentHost.state() : {};
+  const waiting = session ? session.sync.status().waiting : 0;
+  const dsc = (a.dsc || []).map((c) => c.holder_name).filter(Boolean);
+  const lines = ['OneNexa'];
+  if (waiting) lines.push(`${waiting} change(s) waiting to sync`);
+  if (dsc.length) lines.push(`DSC plugged in: ${dsc.join(', ')}`);
+  if (a.running || a.external) lines.push(a.connected ? 'Desktop agent: connected' : 'Desktop agent: connecting…');
+  tray.setToolTip(lines.join('\n').slice(0, 127));
+}
 
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
@@ -53,7 +84,7 @@ async function openSession(newToken, knownUserId) {
   if (session && session.userId === userId) return;
   const store = storeMod.create(path.join(app.getPath('userData'), 'offline', userId.replace(/[^\w.-]/g, '_')));
   const api = apiMod.create({ getToken: () => token, onUnauthorized: () => { token = null; keep.remove('token'); } });
-  session = { userId, store, sync: syncMod.create({ store, api }) };
+  session = { userId, store, api, sync: syncMod.create({ store, api }) };
   keep.save('user', userId);
   syncSoon();
 }
@@ -86,7 +117,7 @@ async function syncNow() {
 function report() {
   const s = session ? { ...session.sync.status(), ...lastStatus } : { signedIn: false };
   if (win && showingOffline) win.webContents.send('offline:status', { ...s, online: online() });
-  if (tray) tray.setToolTip(s.waiting ? `OneNexa: ${s.waiting} change(s) waiting to sync` : 'OneNexa');
+  updateTray();
 }
 function notify(body) { try { if (Notification.isSupported()) new Notification({ title: 'OneNexa', body }).show(); } catch { /* ignore */ } }
 
@@ -107,7 +138,9 @@ function createWindow() {
     icon: path.join(__dirname, '..', '..', 'build', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, '..', 'preload', 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
-  win.once('ready-to-show', () => win.show());
+  // Started with Windows / at Mac login: stay in the tray (the agent and sync run); opened by hand: show the window.
+  const hidden = process.argv.includes('--hidden') || (app.getLoginItemSettings().wasOpenedAtLogin === true);
+  win.once('ready-to-show', () => { if (!hidden) win.show(); });
   // Links to other sites open in the normal browser.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith(WEB_URL)) return { action: 'allow' };
@@ -139,7 +172,7 @@ function createTray() {
 }
 
 // ── The offline page asks for its data through these ──
-ipcMain.handle('offline:list', (_e, kind) => (session ? session.store.list(kind).map((r) => ({ ...r.data, _dirty: !!r.dirty })) : []));
+ipcMain.handle("offline:list", (_e, kind) => (session && storeMod.KINDS.includes(kind) ? session.store.list(kind).map((r) => ({ ...r.data, _dirty: !!r.dirty })) : []));
 ipcMain.handle('offline:change', (_e, op) => {
   if (!session) throw new Error('Sign in to OneNexa once while online, so this computer has your copy.');
   const r = session.sync.change(op);
@@ -152,11 +185,16 @@ ipcMain.handle('offline:clearConflicts', () => { if (session) session.store.setC
 ipcMain.handle('offline:goOnline', () => { if (online()) showOnline(); return online(); });
 
 app.whenReady().then(() => {
+  // Start with the computer, so the desktop agent can report when it was turned on and DSCs are read straight away.
+  if (app.isPackaged) {
+    try { app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] }); } catch { /* not allowed here */ }
+  }
   // Offline at start: open the last person's copy with the saved sign-in; OneNexa checks it at the next sync.
   const saved = keep.load('token');
   if (saved) openSession(saved, keep.load('user'));
   createWindow();
   createTray();
+  startAgent();
   setInterval(readWebToken, TOKEN_CHECK_MS);
   setInterval(syncNow, SYNC_EVERY_MS);
   // Back online while the offline page is open: send the changes, then return to the full web app.
@@ -170,6 +208,6 @@ app.whenReady().then(() => {
   }, 5000);
 });
 
-app.on('before-quit', () => { app.isQuitting = true; });
+app.on('before-quit', () => { app.isQuitting = true; if (agentHost) agentHost.stop(); });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => { if (win) win.show(); else createWindow(); });

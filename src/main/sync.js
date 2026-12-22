@@ -17,9 +17,28 @@
  * Uses only OneNexa's existing routes (/api/tasks, /api/todos), so whatever the web app allows, this allows.
  */
 
+const crypto = require('crypto');
+
+/** Every DSC, 500 at a time (OneNexa's page size for the register). */
+async function allPages(api, path) {
+  const out = [];
+  for (let page = 1; page <= 100; page++) {
+    const r = await api.get(`${path}?page=${page}&limit=500`);
+    const rows = (r && (r.data || r.items)) || (Array.isArray(r) ? r : []);
+    out.push(...rows);
+    if (!r || Array.isArray(r) || rows.length < 500 || out.length >= (r.total || 0)) break;
+  }
+  return out;
+}
+
+// What this computer keeps a copy of, and how OneNexa changes each. PATCH sends only what changed; PUT sends the
+// whole record (OneNexa's routes for those expect it).
 const KIND_API = {
   tasks: { list: '/tasks', create: '/tasks', one: (id) => `/tasks/${encodeURIComponent(id)}`, update: 'PATCH' },
   todos: { list: '/todos', create: '/todos', one: (id) => `/todos/${encodeURIComponent(id)}`, update: 'PATCH' },
+  dsc: { list: (api) => allPages(api, '/dsc'), create: '/dsc', one: (id) => `/dsc/${encodeURIComponent(id)}`, update: 'PUT' },
+  documents: { list: '/documents', create: '/documents', one: (id) => `/documents/${encodeURIComponent(id)}`, update: 'PUT' },
+  clients: { list: '/clients', create: '/clients', one: (id) => `/clients/${encodeURIComponent(id)}`, update: 'PUT' },
 };
 const LOCAL_PREFIX = 'local-';
 // Fields OneNexa sets itself: never sent back.
@@ -28,7 +47,14 @@ const SERVER_FIELDS = new Set(['id', '_id', 'created_at', 'updated_at', 'created
 
 class Offline extends Error {}
 
-function stamp(r) { return String((r && (r.updated_at || r.created_at)) || ''); }
+/** A record's version: its "updated at" time, or (for records OneNexa keeps no such time for, like the DSC Register)
+ *  a fingerprint of its contents. Any difference from the version last seen means someone changed it. */
+function stamp(r) {
+  if (!r) return '';
+  if (r.updated_at) return String(r.updated_at);
+  const keys = Object.keys(r).filter((k) => !k.startsWith('_')).sort();
+  return 'h:' + crypto.createHash('sha1').update(JSON.stringify(keys.map((k) => [k, r[k]]))).digest('hex');
+}
 
 function create({ store, api, now = () => new Date().toISOString(), newId = () => LOCAL_PREFIX + Math.random().toString(36).slice(2, 12) }) {
   let pushing = null;
@@ -36,7 +62,14 @@ function create({ store, api, now = () => new Date().toISOString(), newId = () =
   /** Refresh the copy from OneNexa. Local edits not yet sent are kept on top. */
   async function refresh() {
     for (const kind of Object.keys(KIND_API)) {
-      const rows = await api.get(KIND_API[kind].list);
+      const k = KIND_API[kind];
+      let rows;
+      try {
+        rows = typeof k.list === 'function' ? await k.list(api) : await api.get(k.list);
+      } catch (e) {
+        if (e instanceof Offline || !e.status) throw e;
+        continue;                  // this person can't see this register (no permission): leave it out
+      }
       const list = Array.isArray(rows) ? rows : (rows && (rows.tasks || rows.items)) || [];
       const next = {};
       for (const row of list) {
@@ -127,12 +160,13 @@ function create({ store, api, now = () => new Date().toISOString(), newId = () =
         } else {
           const rec = store.get(op.kind, op.id);
           const theirs = rec && rec.server;
-          if (theirs && op.base && stamp(theirs) && stamp(theirs) > op.base) {
+          if (theirs && op.base && stamp(theirs) !== op.base) {
             // Someone changed it in OneNexa after this computer last saw it: keep theirs, show ours.
             conflict(op, 'Changed by someone else in OneNexa after you edited it offline. Their version was kept.', theirs);
             store.put(op.kind, { id: op.id, data: theirs, base_updated_at: stamp(theirs), dirty: false });
           } else if (op.action === 'update') {
-            await api.request(k.update, k.one(op.id), clean(op.fields));
+            const body = k.update === 'PUT' ? clean({ ...(rec ? rec.data : {}), ...op.fields }) : clean(op.fields);
+            await api.request(k.update, k.one(op.id), body);
             if (rec) store.put(op.kind, { ...rec, dirty: false, server: undefined });
           } else {
             await api.request('DELETE', k.one(op.id));

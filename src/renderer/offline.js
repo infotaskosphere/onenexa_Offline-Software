@@ -17,11 +17,36 @@ function el(tag, attrs = {}, ...kids) {
 }
 const day = (v) => { if (!v) return ''; const d = new Date(v); return isNaN(d) ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); };
 
+// The registers and clients are for looking things up while offline (editing them comes in the next phase).
+const READ_ONLY = {
+  dsc: { empty: 'No DSCs in your offline copy.', title: (r) => r.holder_name,
+    info: (r) => [r.dsc_type, r.associated_with, r.expiry_date ? `Expires ${day(r.expiry_date)}` : null, r.current_status ? `Status: ${r.current_status}` : null] },
+  documents: { empty: 'No documents in your offline copy.', title: (r) => r.document_name || r.name || r.document_type,
+    info: (r) => [r.holder_name, r.document_type, r.valid_upto ? `Valid to ${day(r.valid_upto)}` : null, r.current_status ? `Status: ${r.current_status}` : null] },
+  clients: { empty: 'No clients in your offline copy.', title: (r) => r.company_name || r.name,
+    info: (r) => [r.client_type, r.phone || r.mobile, r.email, r.gstin || r.pan] },
+};
+const matches = (r, q) => !q || JSON.stringify(r).toLowerCase().includes(q);
+
 async function render() {
-  const rows = await onenexaOffline.list(tab);
+  const q = ($('search').value || '').trim().toLowerCase();
+  const rows = (await onenexaOffline.list(tab)).filter((r) => matches(r, q));
   const list = $('list');
   list.replaceChildren();
-  if (!rows.length) { list.append(el('li', { class: 'empty' }, tab === 'tasks' ? 'No tasks in your offline copy.' : 'No to-dos in your offline copy.')); return; }
+  $('add').hidden = !!READ_ONLY[tab];
+  const ro = READ_ONLY[tab];
+  if (!rows.length) {
+    list.append(el('li', { class: 'empty' }, q ? 'Nothing matches.' : ro ? ro.empty : tab === 'tasks' ? 'No tasks in your offline copy.' : 'No to-dos in your offline copy.'));
+    return;
+  }
+  if (ro) {
+    for (const r of rows.slice(0, 500)) {
+      const info = ro.info(r).filter(Boolean).join(' · ');
+      list.append(el('li', {}, el('div', { class: 'title' }, el('b', {}, ro.title(r) || '(no name)'), info ? el('div', { class: 'meta' }, info) : null)));
+    }
+    if (rows.length > 500) list.append(el('li', { class: 'empty' }, `${rows.length - 500} more: search to find them.`));
+    return;
+  }
   for (const r of rows) {
     const done = tab === 'tasks' ? r.status === 'completed' : !!r.is_completed;
     const info = [r.due_date ? `Due ${day(r.due_date)}` : null, tab === 'tasks' && r.priority ? r.priority : null,
@@ -67,6 +92,7 @@ async function status(s) {
 for (const b of document.querySelectorAll('.tabs button')) {
   b.addEventListener('click', () => {
     tab = b.dataset.tab;
+    $('search').value = '';
     for (const x of document.querySelectorAll('.tabs button')) x.setAttribute('aria-selected', String(x === b));
     $('add').elements.title.placeholder = tab === 'tasks' ? 'Add a task…' : 'Add a to-do…';
     $('priority').hidden = tab !== 'tasks';
@@ -84,5 +110,6 @@ $('add').addEventListener('submit', async (e) => {
   f.reset();
 });
 $('back').addEventListener('click', () => onenexaOffline.goOnline());
+$('search').addEventListener('input', () => render());
 onenexaOffline.onStatus((s) => { status(s); render(); });
 render(); status();
