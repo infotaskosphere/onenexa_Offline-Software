@@ -90,3 +90,4 @@ System Settings → Privacy & Security. A code-signing certificate (Windows) and
 - 1.5.6: the tray icon next to the clock is visible again (its picture is now packed with the app).
 - 1.5.8: downloading or printing a document offers Save as PDF with the document's name filled in.
 - 1.5.9: with "Remember me" ticked, the e-mail and password are kept on the computer (encrypted by the system) and filled into the sign-in page.
+- 1.5.9: after connecting Google or Microsoft in the browser, OneNexa comes back to the front.

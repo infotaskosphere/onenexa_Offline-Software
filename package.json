@@ -72,6 +72,14 @@
         "repo": "onenexa_Offline-Software",
         "releaseType": "release"
       }
+    ],
+    "protocols": [
+      {
+        "name": "OneNexa",
+        "schemes": [
+          "onenexa"
+        ]
+      }
     ]
   },
   "dependencies": {

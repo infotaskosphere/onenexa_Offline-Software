@@ -15,4 +15,16 @@ function destination(url, isOneNexa) {
   return 'block';
 }
 
-module.exports = { destination };
+/**
+ * onenexa://return?next=/settings/email?... : the browser handing back after a Google / Microsoft connection started
+ * here. Gives the page to open (a path on OneNexa only), or null for anything else.
+ */
+function returnPath(url) {
+  let u;
+  try { u = new URL(String(url || '')); } catch { return null; }
+  if (u.protocol !== 'onenexa:' || u.hostname !== 'return') return null;
+  const next = u.searchParams.get('next') || '/';
+  return /^\/(?![\/\\])[^\\\s]*$/.test(next) ? next : null;
+}
+
+module.exports = { destination, returnPath };

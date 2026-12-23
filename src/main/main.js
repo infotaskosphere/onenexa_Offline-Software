@@ -108,7 +108,26 @@ function updateTray() {
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();
-app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); reopen(); } });
+app.on('second-instance', (_e, argv) => {
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  if (!openReturnLink((argv || []).find((a) => String(a).startsWith('onenexa://')))) reopen();
+});
+// The browser hands back here after connecting Google / Microsoft (Windows: a second start; Mac: open-url).
+app.setAsDefaultProtocolClient('onenexa');
+app.on('open-url', (e, url) => { e.preventDefault(); openReturnLink(url); });
+function openReturnLink(url) {
+  const next = linksMod.returnPath(url);
+  if (!next || !win) return false;
+  awaitingExternalSignIn = false;           // this load shows the result: no second reload on focus
+  closedToTray = false;
+  showingOffline = false;
+  win.loadURL(`${WEB_URL}${next}`);
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+  return true;
+}
 
 const keep = secret.create({ safeStorage, dir: () => app.getPath('userData') });
 
