@@ -32,6 +32,12 @@ function getJson(p, timeoutMs = 4000) {
   });
 }
 
+/**
+ * The agent runs from app.asar.unpacked, but its libraries stay inside app.asar (unpacking them all breaks the Mac
+ * build: "pattern is too long"). NODE_PATH tells it where they are; from the source folder it changes nothing.
+ */
+const libraryPath = (agentDir) => path.join(agentDir, '..', '..', 'app.asar', 'node_modules');
+
 const certName = (c) => (c && (c.holder_name || c.subject_cn || c.name || c.cn)) || 'A DSC';
 
 /**
@@ -81,7 +87,7 @@ function create({ agentDir, dataDir, execPath, api, logger = console, env = {} }
     child = spawn(execPath, [path.join(agentDir, 'agent.js')], {
       cwd: agentDir, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
       env: {
-        ...process.env, ...env, ELECTRON_RUN_AS_NODE: '1', TASKOSPHERE_AGENT_EMBEDDED: '1',
+        ...process.env, ...env, NODE_PATH: libraryPath(agentDir), ELECTRON_RUN_AS_NODE: '1', TASKOSPHERE_AGENT_EMBEDDED: '1',
         TASKOSPHERE_AGENT_DATA_DIR: dataDir, TASKOSPHERE_AGENT_NO_BROWSER: '1',
       },
     });
@@ -160,4 +166,4 @@ function create({ agentDir, dataDir, execPath, api, logger = console, env = {} }
   return { start, stop, connect, refresh, changes, state: () => ({ ...state }), _external: () => external };
 }
 
-module.exports = { create, notices, certName, PORT, AGENT_URL };
+module.exports = { create, notices, certName, libraryPath, PORT, AGENT_URL };

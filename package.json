@@ -63,8 +63,7 @@
       "artifactName": "OneNexa-mac.${ext}"
     },
     "asarUnpack": [
-      "agent/**/*",
-      "node_modules/**/*"
+      "agent/**/*"
     ],
     "publish": [
       {

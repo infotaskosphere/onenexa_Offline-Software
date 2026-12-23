@@ -16,9 +16,10 @@ const found = [
 if (!found) { console.error(`No packaged app under ${dist}`); process.exit(1); }
 
 const agent = path.join(dist, found[1], 'app.asar.unpacked', 'agent', 'agent.js');
+const { libraryPath } = require('../src/main/agentHost');        // exactly what the software itself sets
 const child = spawn(path.join(dist, found[0]), [agent], {
   stdio: 'inherit',
-  env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', TASKOSPHERE_AGENT_EMBEDDED: '1', TASKOSPHERE_AGENT_NO_BROWSER: '1',
+  env: { ...process.env, NODE_PATH: libraryPath(path.dirname(agent)), ELECTRON_RUN_AS_NODE: '1', TASKOSPHERE_AGENT_EMBEDDED: '1', TASKOSPHERE_AGENT_NO_BROWSER: '1',
          TASKOSPHERE_AGENT_DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'agent-smoke-')) },
 });
 const done = (code, msg) => { console.log(msg); child.removeAllListeners('exit'); child.kill(); process.exit(code); };
