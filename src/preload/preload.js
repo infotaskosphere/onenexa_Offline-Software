@@ -31,4 +31,43 @@ if (location.protocol === 'file:') {
       return w;
     };
   })();`);
+  rememberLogin();
+}
+
+// The sign-in page: fill in the remembered e-mail and password, and hand over what is typed when it is sent
+// (savedLogin.js keeps it only if "Remember me" is ticked and the sign-in works). The page gets no new function.
+function rememberLogin() {
+  const fields = (form) => ({
+    email: form.querySelector('input[autocomplete="email"]'),
+    password: form.querySelector('input[autocomplete="current-password"]'),
+    remember: form.querySelector('input[type="checkbox"]'),
+  });
+  const type = (input, value) => {          // as if typed, so the page's own state follows
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const seen = new WeakSet();
+  const fill = async () => {
+    if (location.pathname !== '/login') return;
+    for (const form of document.querySelectorAll('form')) {
+      const f = fields(form);
+      if (!f.email || !f.password || seen.has(form)) continue;
+      seen.add(form);
+      const saved = await ipcRenderer.invoke('login:saved');
+      if (!saved || f.email.value || f.password.value) continue;
+      type(f.email, saved.email);
+      type(f.password, saved.password);
+      if (f.remember && !f.remember.checked) f.remember.click();
+    }
+  };
+  addEventListener('DOMContentLoaded', () => {
+    new MutationObserver(fill).observe(document.documentElement, { childList: true, subtree: true });
+    fill();
+  });
+  addEventListener('submit', (e) => {
+    const f = fields(e.target);
+    if (location.pathname === '/login' && f.email && f.password) {
+      ipcRenderer.send('login:typed', { email: f.email.value, password: f.password.value, remember: !!(f.remember && f.remember.checked) });
+    }
+  }, true);
 }

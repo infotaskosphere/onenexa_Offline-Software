@@ -21,6 +21,7 @@ const updatesMod = require('./updates');
 const startupMod = require('./startup');
 const linksMod = require('./links');
 const printingMod = require('./printing');
+const savedLoginMod = require('./savedLogin');
 const storeMod = require('./store');
 const syncMod = require('./sync');
 const apiMod = require('./api');
@@ -143,6 +144,8 @@ async function readWebToken() {
   try {
     const t = await win.webContents.executeJavaScript(
       "(function(){try{return sessionStorage.getItem('token')||localStorage.getItem('token')||''}catch(e){return ''}})()", true);
+    // Signed in and past the sign-in page: the e-mail and password just typed were right.
+    if (t && new URL(win.webContents.getURL()).pathname !== '/login') savedLogin().signedIn();
     // Signed in on the page (also a remembered sign-in when OneNexa starts): look for an update.
     if (t && !webSignedIn) { webSignedIn = true; if (updates) setTimeout(() => updates.onSignIn(), 4000); }
     if (!t && webSignedIn) { webSignedIn = false; if (updates) updates.onSignOut(); }
@@ -388,6 +391,19 @@ ipcMain.handle('offline:change', (_e, op) => {
 ipcMain.handle('offline:status', () => ({ ...(session ? { ...session.sync.status(), ...lastStatus, signedIn: true } : { signedIn: false }), online: online() }));
 ipcMain.handle('offline:conflicts', () => (session ? session.store.conflicts() : []));
 ipcMain.handle('offline:clearConflicts', () => { if (session) session.store.setConflicts([]); return true; });
+// "Remember me": only OneNexa's own sign-in page may ask or tell (savedLogin.js).
+let loginStore = null;
+function savedLogin() {
+  if (!loginStore) loginStore = savedLoginMod.create({ file: path.join(app.getPath('userData'), 'login.bin'), safeStorage });
+  return loginStore;
+}
+function fromSignInPage(e) {
+  const url = e.senderFrame ? e.senderFrame.url : '';
+  return !!win && e.sender === win.webContents && isOneNexa(url) && new URL(url).pathname === '/login';
+}
+ipcMain.handle('login:saved', (e) => (fromSignInPage(e) ? savedLogin().read() : null));
+ipcMain.on('login:typed', (e, login) => { if (fromSignInPage(e)) savedLogin().typed(login); });
+
 // Print or download of a document the page opened in its own window (printing.js).
 const documentWindows = new Set();
 const printDocument = printingMod.create({
