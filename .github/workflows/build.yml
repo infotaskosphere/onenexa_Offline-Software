@@ -48,6 +48,8 @@ jobs:
         env:
           # Not signed yet: Windows shows "Windows protected your PC" and Mac asks to open it from System Settings.
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      # The built-in desktop agent must start from the packaged app, not only from the source folder.
+      - run: node scripts/smoke-agent.js
       - uses: actions/upload-artifact@v4
         with:
           name: onenexa-${{ matrix.os }}
