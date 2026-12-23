@@ -16,6 +16,7 @@ const { app, BrowserWindow, ipcMain, net, Menu, Tray, nativeImage, shell, safeSt
 const { execFile } = require('child_process');
 const separateAgent = require('./separateAgent');
 const alertsMod = require('./alerts');
+const updatesMod = require('./updates');
 const storeMod = require('./store');
 const syncMod = require('./sync');
 const apiMod = require('./api');
@@ -138,6 +139,9 @@ async function readWebToken() {
   try {
     const t = await win.webContents.executeJavaScript(
       "(function(){try{return sessionStorage.getItem('token')||localStorage.getItem('token')||''}catch(e){return ''}})()", true);
+    // Signed in on the page (also a remembered sign-in when OneNexa starts): look for an update.
+    if (t && !webSignedIn) { webSignedIn = true; if (updates) setTimeout(() => updates.onSignIn(), 4000); }
+    if (!t && webSignedIn) { webSignedIn = false; if (updates) updates.onSignOut(); }
     if (t && t !== token) {
       await openSession(t);
       // "Remember me" keeps the sign-in in the page's storage: write it to disk now, not only when the app closes,
@@ -280,6 +284,54 @@ function showAlert(a) {
   if (win && !win.isFocused()) { try { win.flashFrame(true); } catch { /* ignore */ } }
 }
 
+// ── Updates: offered after sign-in, installed over the old version (updates.js) ──
+const RELEASES_API = 'https://api.github.com/repos/infotaskosphere/onenexa_Offline-Software/releases/latest';
+let updates = null;
+let webSignedIn = false;
+
+function askUpdate(info) {
+  return new Promise((resolve) => {
+    const p = new BrowserWindow({
+      parent: win && win.isVisible() ? win : undefined, modal: !!(win && win.isVisible()),
+      width: 480, height: info.stage === 'ready' ? 240 : 400, frame: false, resizable: false, minimizable: false,
+      maximizable: false, fullscreenable: false, show: false, transparent: true, backgroundColor: '#00000000',
+      hasShadow: false, alwaysOnTop: !(win && win.isVisible()), skipTaskbar: !!(win && win.isVisible()),
+      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+    });
+    let done = false;
+    const finish = (choice) => { if (done) return; done = true; if (!p.isDestroyed()) p.destroy(); resolve(choice); };
+    p.loadFile(path.join(__dirname, '..', 'renderer', 'update.html'), { hash: encodeURIComponent(JSON.stringify(info)) });
+    p.once('ready-to-show', () => p.show());
+    p.webContents.on('will-navigate', (e, url) => {
+      e.preventDefault();
+      const m = /^onenexa-update:\/\/(\w+)/.exec(url);
+      finish(m ? m[1] : 'later');
+    });
+    p.on('closed', () => finish('later'));
+  });
+}
+
+function startUpdates() {
+  let autoUpdater = null;
+  if (process.platform === 'win32' && app.isPackaged) {
+    try { ({ autoUpdater } = require('electron-updater')); } catch (e) { console.warn('[update] updater missing:', e.message); }
+  }
+  updates = updatesMod.create({
+    current: app.getVersion(),
+    platform: process.platform,
+    updater: autoUpdater,
+    latestRelease: async () => {
+      if (!app.isPackaged) return null;
+      const r = await net.fetch(RELEASES_API, { headers: { Accept: 'application/vnd.github+json' } });
+      return r.ok ? r.json() : null;
+    },
+    ask: askUpdate,
+    progress: (f) => { try { if (win) win.setProgressBar(f); } catch { /* ignore */ } },
+    openUrl: (u) => shell.openExternal(u),
+    notify,
+  });
+}
+
 function startAlerts() {
   alerts = alertsMod.create({
     api: () => (session && token ? session.api : null),
@@ -339,6 +391,7 @@ app.whenReady().then(() => {
   createTray();
   startAgent();
   startAlerts();
+  startUpdates();
   setInterval(readWebToken, TOKEN_CHECK_MS);
   setInterval(syncNow, SYNC_EVERY_MS);
   // Back online while the offline page is open: send the changes, then return to the full web app.

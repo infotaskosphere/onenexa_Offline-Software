@@ -29,7 +29,11 @@ jobs:
         include:
           - os: windows-latest
             script: dist:win
-            files: dist/*.exe
+            # latest.yml and the blockmap let installed copies update themselves (electron-updater)
+            files: |
+              dist/*.exe
+              dist/latest.yml
+              dist/*.blockmap
           - os: macos-latest
             script: dist:mac
             files: dist/*.dmg

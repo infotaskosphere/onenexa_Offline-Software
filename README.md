@@ -80,3 +80,6 @@ System Settings → Privacy & Security. A code-signing certificate (Windows) and
 ## 1.5.2
 - The window looks exactly like the web app: no blue frame, and the File / Edit / View menu row is hidden (press Alt to show it).
 - Buttons in OneNexa's header (only in the software): Refresh, Zoom out, Zoom in, Sync now, Offline copy.
+
+## 1.5.3
+- Updates itself: after sign-in a pop-up offers a new version (Download and Install | Later); it downloads in the background and asks to restart. Later asks again at the next sign-in. On Mac the button downloads the new version to open by hand (the Mac app is not signed by Apple yet).

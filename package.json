@@ -1,7 +1,7 @@
 {
   "name": "onenexa-offline-software",
   "productName": "OneNexa",
-  "version": "1.5.2",
+  "version": "1.5.3",
   "description": "OneNexa as computer software for Windows and Mac: the full OneNexa web app in its own window, the desktop agent built in (DSC reading, Documents Depot folder, WhatsApp media, power-on alerts), and an offline copy of shared records that syncs back to OneNexa.",
   "main": "src/main/main.js",
   "author": "OneNexa",
@@ -60,10 +60,19 @@
     },
     "asarUnpack": [
       "agent/**/*"
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "infotaskosphere",
+        "repo": "onenexa_Offline-Software",
+        "releaseType": "release"
+      }
     ]
   },
   "dependencies": {
     "cors": "^2.8.5",
-    "express": "^4.18.2"
+    "express": "^4.18.2",
+    "electron-updater": "^6.8.11"
   }
 }
