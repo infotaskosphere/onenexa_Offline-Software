@@ -79,3 +79,4 @@ System Settings → Privacy & Security. A code-signing certificate (Windows) and
 
 ## 1.5.2
 - The window looks exactly like the web app: no blue frame, and the File / Edit / View menu row is hidden (press Alt to show it).
+- Buttons in OneNexa's header (only in the software): Refresh, Zoom out, Zoom in, Sync now, Offline copy.

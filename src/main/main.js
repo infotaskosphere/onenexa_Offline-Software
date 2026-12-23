@@ -23,6 +23,14 @@ const secret = require('./secret');
 const agentHostMod = require('./agentHost');
 
 const WEB_URL = process.env.ONENEXA_WEB_URL || 'https://onenexa.in';
+// onenexa.in sends people on to www.onenexa.in: both (and any onenexa.in address) are OneNexa's own pages.
+const WEB_HOST = new URL(WEB_URL).hostname.replace(/^www\./, '');
+function isOneNexa(url) {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && (u.hostname === WEB_HOST || u.hostname.endsWith(`.${WEB_HOST}`));
+  } catch { return false; }
+}
 const SYNC_EVERY_MS = 60 * 1000;
 const TOKEN_CHECK_MS = 20 * 1000;
 
@@ -199,12 +207,12 @@ function createWindow() {
   // Links to other sites open in the normal browser.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (EXTERNAL_SIGN_IN.test(url)) { openSignInOutside(url); return { action: 'deny' }; }
-    if (url.startsWith(WEB_URL)) return { action: 'allow' };
+    if (isOneNexa(url)) return { action: 'allow' };
     shell.openExternal(url);
     return { action: 'deny' };
   });
   win.webContents.on('did-fail-load', (_e, code, _desc, url, isMain) => {
-    if (isMain && String(url).startsWith(WEB_URL) && code !== -3) showOffline();   // -3: a cancelled load
+    if (isMain && isOneNexa(String(url)) && code !== -3) showOffline();   // -3: a cancelled load
   });
   win.webContents.on('will-navigate', (e, url) => {
     if (EXTERNAL_SIGN_IN.test(url)) { e.preventDefault(); openSignInOutside(url); }
@@ -302,6 +310,21 @@ ipcMain.handle('offline:change', (_e, op) => {
 ipcMain.handle('offline:status', () => ({ ...(session ? { ...session.sync.status(), ...lastStatus, signedIn: true } : { signedIn: false }), online: online() }));
 ipcMain.handle('offline:conflicts', () => (session ? session.store.conflicts() : []));
 ipcMain.handle('offline:clearConflicts', () => { if (session) session.store.setConflicts([]); return true; });
+// The header buttons on OneNexa's pages inside this window (preload.js): refresh, zoom, sync now, offline copy.
+ipcMain.handle('desktop:action', async (e, name) => {
+  if (!win || e.sender !== win.webContents || !isOneNexa(e.senderFrame ? e.senderFrame.url : '')) return null;
+  const wc = win.webContents;
+  if (name === 'reload') { wc.reload(); return true; }
+  if (name === 'zoomIn') { wc.setZoomLevel(Math.min(3, wc.getZoomLevel() + 0.5)); return wc.getZoomLevel(); }
+  if (name === 'zoomOut') { wc.setZoomLevel(Math.max(-3, wc.getZoomLevel() - 0.5)); return wc.getZoomLevel(); }
+  if (name === 'sync') {
+    await syncNow();
+    const st = session ? session.sync.status() : {};
+    return { online: online(), waiting: st.waiting || 0, conflicts: st.conflicts || 0 };
+  }
+  if (name === 'offline') { showOffline(); return true; }
+  return null;
+});
 ipcMain.handle('offline:goOnline', () => { if (online()) showOnline(); return online(); });
 
 app.whenReady().then(() => {
