@@ -20,3 +20,7 @@ This repository is OneNexa as Windows and Mac software. The server, web app and 
 ## Checks before pushing
 - `npm test`
 - GitHub Actions builds the Windows installer and the Mac app; check both pass.
+
+## Next big update
+The software's own layout (blue title bar, navy app rail, page menu) is designed and waiting for v2/v3: see
+`docs/ROADMAP.md`. Build that, not a new design, when the layout comes up.
