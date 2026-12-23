@@ -1,6 +1,6 @@
 {
   "name": "onenexa-mobile",
-  "version": "1.5.7",
+  "version": "1.5.8",
   "private": true,
   "description": "OneNexa for Android and iPhone: the OneNexa app with the same sign-in and data as onenexa.in.",
   "scripts": {

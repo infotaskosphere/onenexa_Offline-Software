@@ -12,13 +12,15 @@
  */
 
 const path = require('path');
-const { app, BrowserWindow, ipcMain, net, Menu, Tray, nativeImage, shell, safeStorage, Notification, screen, session: electronSession } = require('electron');
+const fs = require('fs');
+const { app, BrowserWindow, ipcMain, net, Menu, Tray, nativeImage, shell, dialog, safeStorage, Notification, screen, session: electronSession } = require('electron');
 const { execFile } = require('child_process');
 const separateAgent = require('./separateAgent');
 const alertsMod = require('./alerts');
 const updatesMod = require('./updates');
 const startupMod = require('./startup');
 const linksMod = require('./links');
+const printingMod = require('./printing');
 const storeMod = require('./store');
 const syncMod = require('./sync');
 const apiMod = require('./api');
@@ -233,6 +235,10 @@ function createWindow() {
     if (where === 'outside') shell.openExternal(url);
     return { action: 'deny' };
   });
+  win.webContents.on('did-create-window', (child) => {
+    documentWindows.add(child);
+    child.on('closed', () => documentWindows.delete(child));
+  });
   win.webContents.on('did-fail-load', (_e, code, _desc, url, isMain) => {
     if (isMain && isOneNexa(String(url)) && code !== -3) showOffline();   // -3: a cancelled load
   });
@@ -382,6 +388,18 @@ ipcMain.handle('offline:change', (_e, op) => {
 ipcMain.handle('offline:status', () => ({ ...(session ? { ...session.sync.status(), ...lastStatus, signedIn: true } : { signedIn: false }), online: online() }));
 ipcMain.handle('offline:conflicts', () => (session ? session.store.conflicts() : []));
 ipcMain.handle('offline:clearConflicts', () => { if (session) session.store.setConflicts([]); return true; });
+// Print or download of a document the page opened in its own window (printing.js).
+const documentWindows = new Set();
+const printDocument = printingMod.create({
+  dialog, folder: () => app.getPath('downloads'), write: (file, data) => fs.writeFileSync(file, data), notify: (text) => notify(text),
+});
+ipcMain.handle('desktop:print-document', async (e, title) => {
+  if (!win || e.sender !== win.webContents || !isOneNexa(e.senderFrame ? e.senderFrame.url : '')) return null;
+  const open = [...documentWindows].filter((w) => !w.isDestroyed()).reverse();     // newest first
+  const target = open.find((w) => w.webContents.getTitle() === title) || open[0];
+  return printDocument(target, String(title || '').slice(0, 200));
+});
+
 // The header buttons on OneNexa's pages inside this window (preload.js): refresh, zoom, sync now, offline copy.
 ipcMain.handle('desktop:action', async (e, name) => {
   if (!win || e.sender !== win.webContents || !isOneNexa(e.senderFrame ? e.senderFrame.url : '')) return null;
