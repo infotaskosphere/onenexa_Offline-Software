@@ -218,7 +218,7 @@ function createWindow() {
     width: 1400, height: 900, minWidth: 980, minHeight: 640, title: 'OneNexa', show: false, backgroundColor: '#ffffff',
     // The web app's own look, nothing added: the File / Edit / View menu stays hidden (Alt shows it; shortcuts work).
     autoHideMenuBar: true,
-    icon: path.join(__dirname, '..', '..', 'build', 'icon.png'),
+    icon: path.join(__dirname, '..', 'renderer', 'onenexa-icon.png'),
     webPreferences: { preload: path.join(__dirname, '..', 'preload', 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   // Started with Windows / at Mac login: stay in the tray (the agent and sync run); opened by hand: show the window.
@@ -362,7 +362,8 @@ function startAlerts() {
 
 function createTray() {
   try {
-    const icon = nativeImage.createFromPath(path.join(__dirname, '..', '..', 'build', 'icon.png')).resize({ width: 16, height: 16 });
+    // From src/renderer: the build/ folder is not packed into the installed app, which left the tray icon blank.
+    const icon = nativeImage.createFromPath(path.join(__dirname, '..', 'renderer', 'onenexa-icon.png')).resize({ width: 16, height: 16 });
     tray = new Tray(icon);
     tray.setContextMenu(trayMenu());
     tray.on('click', () => reopen());

@@ -87,3 +87,4 @@ System Settings → Privacy & Security. A code-signing certificate (Windows) and
 - 1.5.4: the built-in desktop agent now starts in the installed app (its libraries are unpacked next to it); every build checks this.
 - 1.5.5: a normal setup wizard on Windows (folder, desktop icon, start with Windows, Run OneNexa). Updates stay silent and keep those choices.
 - 1.5.5: printing and downloading documents opens inside OneNexa (no more "new app to open this about link").
+- 1.5.6: the tray icon next to the clock is visible again (its picture is now packed with the app).
