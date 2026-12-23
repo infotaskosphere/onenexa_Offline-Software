@@ -50,6 +50,11 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       # The built-in desktop agent must start from the packaged app, not only from the source folder.
       - run: node scripts/smoke-agent.js
+      # The setup wizard itself: click through it, then run an update over it.
+      - if: runner.os == 'Windows'
+        run: ./scripts/installer-wizard.ps1
+        shell: powershell
+        timeout-minutes: 12
       - uses: actions/upload-artifact@v4
         with:
           name: onenexa-${{ matrix.os }}

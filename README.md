@@ -85,3 +85,4 @@ System Settings → Privacy & Security. A code-signing certificate (Windows) and
 - Updates itself: after sign-in a pop-up offers a new version (Download and Install | Later); it downloads in the background and asks to restart. Later asks again at the next sign-in. On Mac the button downloads the new version to open by hand (the Mac app is not signed by Apple yet).
 - Closing the window keeps OneNexa in the tray; opening it again starts at the Taskosphere dashboard, not the page it was closed on.
 - 1.5.4: the built-in desktop agent now starts in the installed app (its libraries are unpacked next to it); every build checks this.
+- 1.5.5: a normal setup wizard on Windows (folder, desktop icon, start with Windows, Run OneNexa). Updates stay silent and keep those choices.

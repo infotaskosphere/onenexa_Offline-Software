@@ -17,6 +17,7 @@ const { execFile } = require('child_process');
 const separateAgent = require('./separateAgent');
 const alertsMod = require('./alerts');
 const updatesMod = require('./updates');
+const startupMod = require('./startup');
 const storeMod = require('./store');
 const syncMod = require('./sync');
 const apiMod = require('./api');
@@ -395,8 +396,11 @@ ipcMain.handle('offline:goOnline', () => { if (online()) showOnline(); return on
 
 app.whenReady().then(() => {
   // Start with the computer, so the desktop agent can report when it was turned on and DSCs are read straight away.
+  // The setup wizard's "Start OneNexa when Windows starts" box is respected.
   if (app.isPackaged) {
-    try { app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] }); } catch { /* not allowed here */ }
+    startupMod.startWithComputer({ execFile: (file, args) => new Promise((resolve, reject) => execFile(file, args, { windowsHide: true }, (e, stdout) => (e ? reject(e) : resolve({ stdout })))) })
+      .then((openAtLogin) => app.setLoginItemSettings({ openAtLogin, args: ['--hidden'] }))
+      .catch(() => { /* not allowed here */ });
   }
   // Offline at start: open the last person's copy with the saved sign-in; OneNexa checks it at the next sync.
   const saved = keep.load('token');
