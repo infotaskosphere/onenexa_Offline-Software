@@ -81,7 +81,7 @@ function trayMenu() {
     office.push({ type: 'separator' });
   }
   return Menu.buildFromTemplate([
-    { label: 'Open OneNexa', click: () => { win.show(); win.focus(); } },
+    { label: 'Open OneNexa', click: () => reopen() },
     { label: 'Sync now', click: () => syncNow() },
     { type: 'separator' },
     ...office,
@@ -103,7 +103,7 @@ function updateTray() {
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();
-app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
+app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); reopen(); } });
 
 const keep = secret.create({ safeStorage, dir: () => app.getPath('userData') });
 
@@ -178,6 +178,20 @@ function showOffline() {
   showingOffline = true;
   win.loadFile(path.join(__dirname, '..', 'renderer', 'offline.html'));
 }
+// Closing the window keeps OneNexa running in the tray (sync, pop-ups, the desktop agent). Opening it again starts
+// fresh at the Taskosphere dashboard, not on the page it was closed on: the sign-in page sends a signed-in person to
+// their dashboard (Taskosphere for those who have it).
+let closedToTray = false;
+function reopen() {
+  if (!win) return;
+  if (closedToTray) {
+    closedToTray = false;
+    if (showingOffline) showOffline(); else showOnline();
+  }
+  win.show();
+  win.focus();
+}
+
 function showOnline() {
   if (!win) return;
   showingOffline = false;
@@ -230,7 +244,7 @@ function createWindow() {
     } else report();
   });
   win.on('close', (e) => {                       // closing keeps it in the tray, so sync goes on
-    if (!app.isQuitting && process.platform === 'win32') { e.preventDefault(); win.hide(); }
+    if (!app.isQuitting && process.platform === 'win32') { e.preventDefault(); win.hide(); closedToTray = true; }
   });
   if (online()) showOnline(); else showOffline();
 }
@@ -275,7 +289,7 @@ function showAlert(a) {
   p.webContents.on('will-navigate', (e, url) => {
     e.preventDefault();
     if (url === 'onenexa-alert://open') {
-      win.show(); win.focus();
+      closedToTray = false; win.show(); win.focus();
       if (!showingOffline && a.link) win.loadURL(`${WEB_URL}${a.link}`);
     }
     closePopup(p);
@@ -347,7 +361,7 @@ function createTray() {
     const icon = nativeImage.createFromPath(path.join(__dirname, '..', '..', 'build', 'icon.png')).resize({ width: 16, height: 16 });
     tray = new Tray(icon);
     tray.setContextMenu(trayMenu());
-    tray.on('click', () => { win.show(); win.focus(); });
+    tray.on('click', () => reopen());
   } catch { tray = null; }
 }
 
@@ -411,4 +425,4 @@ app.on('before-quit', () => {
   if (agentHost) agentHost.stop();
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
-app.on('activate', () => { if (win) win.show(); else createWindow(); });
+app.on('activate', () => { if (win) reopen(); else createWindow(); });
