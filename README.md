@@ -78,4 +78,4 @@ System Settings → Privacy & Security. A code-signing certificate (Windows) and
 - Corner pop-ups with OneNexa's own sound for every new task given to you and every reminder due.
 
 ## 1.5.2
-- The window looks exactly like the website again (no blue frame).
+- The window looks exactly like the web app: no blue frame, and the File / Edit / View menu row is hidden (press Alt to show it).

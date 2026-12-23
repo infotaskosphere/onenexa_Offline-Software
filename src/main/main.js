@@ -188,6 +188,8 @@ function openSignInOutside(url) {
 function createWindow() {
   win = new BrowserWindow({
     width: 1400, height: 900, minWidth: 980, minHeight: 640, title: 'OneNexa', show: false, backgroundColor: '#ffffff',
+    // The web app's own look, nothing added: the File / Edit / View menu stays hidden (Alt shows it; shortcuts work).
+    autoHideMenuBar: true,
     icon: path.join(__dirname, '..', '..', 'build', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, '..', 'preload', 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
