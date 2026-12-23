@@ -12,7 +12,10 @@
  */
 
 const path = require('path');
-const { app, BrowserWindow, ipcMain, net, Menu, Tray, nativeImage, shell, safeStorage, Notification } = require('electron');
+const { app, BrowserWindow, ipcMain, net, Menu, Tray, nativeImage, shell, safeStorage, Notification, screen, session: electronSession } = require('electron');
+const { execFile } = require('child_process');
+const separateAgent = require('./separateAgent');
+const alertsMod = require('./alerts');
 const storeMod = require('./store');
 const syncMod = require('./sync');
 const apiMod = require('./api');
@@ -38,7 +41,15 @@ function startAgent() {
     agentDir: dir, dataDir: path.join(app.getPath('userData'), 'agent'), execPath: process.execPath,
     api: () => (session && token ? session.api : null),
   });
-  agentHost.start().catch((e) => console.warn('[agent] could not start:', e.message));
+  // The separate Taskosphere Agent from the website, if this computer still has it, makes way for the built-in one.
+  separateAgent.removeSeparateAgent({
+    execFile: (file, args, opts) => new Promise((resolve, reject) => execFile(file, args, { windowsHide: true, ...opts }, (e, stdout) => (e ? reject(e) : resolve({ stdout })))),
+    agentAnswers: async () => { try { return (await net.fetch('http://127.0.0.1:7432/health')).ok; } catch { return false; } },
+  }).then((r) => {
+    if (r === 'removed') notify('The separate Taskosphere Agent was removed: OneNexa now has the desktop agent built in.');
+  }).catch(() => {}).finally(() => {
+    agentHost.start().catch((e) => console.warn('[agent] could not start:', e.message));
+  });
   const tick = async () => {
     if (!agentHost) return;
     try { await agentHost.connect(); await agentHost.refresh(); } catch { /* next time */ }
@@ -106,7 +117,9 @@ async function openSession(newToken, knownUserId) {
   if (session && session.userId === userId) return;
   const store = storeMod.create(path.join(app.getPath('userData'), 'offline', userId.replace(/[^\w.-]/g, '_')));
   const api = apiMod.create({ getToken: () => token, onUnauthorized: () => { token = null; keep.remove('token'); } });
+  const someoneElse = session && session.userId !== userId;
   session = { userId, store, api, sync: syncMod.create({ store, api }) };
+  if (someoneElse && alerts) alerts.reset();
   keep.save('user', userId);
   syncSoon();
 }
@@ -117,7 +130,12 @@ async function readWebToken() {
   try {
     const t = await win.webContents.executeJavaScript(
       "(function(){try{return sessionStorage.getItem('token')||localStorage.getItem('token')||''}catch(e){return ''}})()", true);
-    if (t && t !== token) await openSession(t);
+    if (t && t !== token) {
+      await openSession(t);
+      // "Remember me" keeps the sign-in in the page's storage: write it to disk now, not only when the app closes,
+      // so it is still there after the computer is switched off.
+      try { await electronSession.defaultSession.flushStorageData(); } catch { /* ignore */ }
+    }
   } catch { /* page still loading */ }
 }
 
@@ -151,12 +169,30 @@ function showOffline() {
 function showOnline() {
   if (!win) return;
   showingOffline = false;
-  win.loadURL(WEB_URL);
+  // The sign-in page, not the website's home page. Someone already signed in ("Remember me") goes straight on to
+  // their dashboard from there.
+  win.loadURL(`${WEB_URL}/login`);
+}
+
+// The software looks a little different from the website: a blue frame round the window.
+const APP_FRAME_CSS = `
+  html::after { content: ""; position: fixed; inset: 0; border: 4px solid #1d4ed8; border-top-width: 5px;
+    pointer-events: none; z-index: 2147483647; box-shadow: inset 0 0 18px rgba(29, 78, 216, .22); }
+`;
+
+// Sign-in pages of Google and Microsoft (connecting Gmail or Outlook, signing in with Google) do not allow sign-in
+// inside an app's window. They open in the person's normal browser instead, as Claude and other desktop apps do;
+// when the person comes back to OneNexa, the page reloads to show the account as connected.
+const EXTERNAL_SIGN_IN = /^https:\/\/(accounts\.google\.com|login\.microsoftonline\.com|login\.live\.com)\//i;
+let awaitingExternalSignIn = false;
+function openSignInOutside(url) {
+  awaitingExternalSignIn = true;
+  shell.openExternal(url);
 }
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1400, height: 900, minWidth: 980, minHeight: 640, title: 'OneNexa', show: false,
+    width: 1400, height: 900, minWidth: 980, minHeight: 640, title: 'OneNexa', show: false, backgroundColor: '#1d4ed8',
     icon: path.join(__dirname, '..', '..', 'build', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, '..', 'preload', 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
@@ -165,6 +201,7 @@ function createWindow() {
   win.once('ready-to-show', () => { if (!hidden) win.show(); });
   // Links to other sites open in the normal browser.
   win.webContents.setWindowOpenHandler(({ url }) => {
+    if (EXTERNAL_SIGN_IN.test(url)) { openSignInOutside(url); return { action: 'deny' }; }
     if (url.startsWith(WEB_URL)) return { action: 'allow' };
     shell.openExternal(url);
     return { action: 'deny' };
@@ -172,11 +209,81 @@ function createWindow() {
   win.webContents.on('did-fail-load', (_e, code, _desc, url, isMain) => {
     if (isMain && String(url).startsWith(WEB_URL) && code !== -3) showOffline();   // -3: a cancelled load
   });
-  win.webContents.on('did-finish-load', () => { if (!showingOffline) readWebToken(); else report(); });
+  win.webContents.on('will-navigate', (e, url) => {
+    if (EXTERNAL_SIGN_IN.test(url)) { e.preventDefault(); openSignInOutside(url); }
+  });
+  win.on('focus', () => {
+    if (awaitingExternalSignIn && !showingOffline) { awaitingExternalSignIn = false; win.webContents.reload(); }
+  });
+  win.webContents.on('did-finish-load', () => {
+    if (!showingOffline) {
+      win.webContents.insertCSS(APP_FRAME_CSS).catch(() => {});
+      readWebToken();
+    } else report();
+  });
   win.on('close', (e) => {                       // closing keeps it in the tray, so sync goes on
     if (!app.isQuitting && process.platform === 'win32') { e.preventDefault(); win.hide(); }
   });
   if (online()) showOnline(); else showOffline();
+}
+
+// ── Corner pop-ups: a new task for you, a reminder due (with OneNexa's own sound) ──
+const POPUP_W = 380, POPUP_H = 118, POPUP_GAP = 10, POPUP_MAX = 3;
+const popups = [];
+let lastSoundAt = 0;
+let alerts = null;
+
+function placePopups() {
+  const area = screen.getPrimaryDisplay().workArea;
+  popups.forEach((p, i) => {
+    if (p.isDestroyed()) return;
+    p.setPosition(area.x + area.width - POPUP_W - 16, area.y + area.height - (POPUP_H + POPUP_GAP) * (i + 1) - 6);
+  });
+}
+
+function closePopup(p) {
+  const i = popups.indexOf(p);
+  if (i >= 0) popups.splice(i, 1);
+  if (!p.isDestroyed()) p.destroy();
+  placePopups();
+}
+
+function showAlert(a) {
+  while (popups.length >= POPUP_MAX) closePopup(popups[popups.length - 1]);
+  const sound = Date.now() - lastSoundAt > 1500;          // several at once: one sound
+  if (sound) lastSoundAt = Date.now();
+  const p = new BrowserWindow({
+    width: POPUP_W, height: POPUP_H, frame: false, resizable: false, movable: false, minimizable: false,
+    maximizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, focusable: false, show: false,
+    transparent: true, backgroundColor: '#00000000', hasShadow: false,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, autoplayPolicy: 'no-user-gesture-required' },
+  });
+  p.setAlwaysOnTop(true, 'screen-saver');
+  popups.unshift(p);
+  placePopups();
+  const data = encodeURIComponent(JSON.stringify({ kind: a.kind, title: a.title, text: a.text, sound }));
+  p.loadFile(path.join(__dirname, '..', 'renderer', 'alert.html'), { hash: data });
+  p.once('ready-to-show', () => p.showInactive());
+  p.webContents.on('will-navigate', (e, url) => {
+    e.preventDefault();
+    if (url === 'onenexa-alert://open') {
+      win.show(); win.focus();
+      if (!showingOffline && a.link) win.loadURL(`${WEB_URL}${a.link}`);
+    }
+    closePopup(p);
+  });
+  setTimeout(() => closePopup(p), a.kind === 'reminder' ? 30000 : 12000);
+  if (win && !win.isFocused()) { try { win.flashFrame(true); } catch { /* ignore */ } }
+}
+
+function startAlerts() {
+  alerts = alertsMod.create({
+    api: () => (session && token ? session.api : null),
+    show: showAlert,
+    load: () => keep.load('alerts_since'),
+    save: (v) => (v ? keep.save('alerts_since', v) : keep.remove('alerts_since')),
+  });
+  alerts.start();
 }
 
 function createTray() {
@@ -212,6 +319,7 @@ app.whenReady().then(() => {
   createWindow();
   createTray();
   startAgent();
+  startAlerts();
   setInterval(readWebToken, TOKEN_CHECK_MS);
   setInterval(syncNow, SYNC_EVERY_MS);
   // Back online while the offline page is open: send the changes, then return to the full web app.
@@ -225,6 +333,10 @@ app.whenReady().then(() => {
   }, 5000);
 });
 
-app.on('before-quit', () => { app.isQuitting = true; if (agentHost) agentHost.stop(); });
+app.on('before-quit', () => {
+  app.isQuitting = true;
+  try { electronSession.defaultSession.flushStorageData(); } catch { /* ignore */ }
+  if (agentHost) agentHost.stop();
+});
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => { if (win) win.show(); else createWindow(); });

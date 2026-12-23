@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; media-src 'self'; img-src 'self'">
+<title>OneNexa</title>
+<style>
+  html, body { margin:0; height:100%; overflow:hidden; background:transparent; font-family:"Segoe UI", system-ui, -apple-system, sans-serif; user-select:none; }
+  .card { box-sizing:border-box; height:100%; background:#fff; border-radius:12px; border:1px solid #cbd5e1; border-left:6px solid #1d4ed8;
+          box-shadow:0 10px 30px rgba(15,23,42,.28); display:flex; gap:12px; padding:14px 14px 14px 12px; cursor:pointer;
+          animation: in .28s ease-out; }
+  .card.reminder { border-left-color:#d97706; }
+  @keyframes in { from { transform:translateX(30px); opacity:0 } to { transform:none; opacity:1 } }
+  .icon { width:38px; height:38px; flex:none; border-radius:10px; background:#eff6ff; display:flex; align-items:center; justify-content:center; }
+  .reminder .icon { background:#fff7ed; }
+  .icon img { width:26px; height:26px; }
+  .body { min-width:0; flex:1; }
+  .kind { font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#1d4ed8; }
+  .reminder .kind { color:#b45309; }
+  .title { font-size:15px; font-weight:700; color:#0f172a; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .text { font-size:12.5px; color:#475569; margin-top:3px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .hint { font-size:11px; color:#94a3b8; margin-top:6px; }
+  .x { flex:none; width:22px; height:22px; border:0; background:transparent; color:#94a3b8; font-size:18px; line-height:18px; cursor:pointer; border-radius:6px; }
+  .x:hover { background:#f1f5f9; color:#0f172a; }
+</style>
+</head>
+<body>
+<div class="card" id="card">
+  <div class="icon"><img src="onenexa-icon.png" alt=""></div>
+  <div class="body">
+    <div class="kind" id="kind"></div>
+    <div class="title" id="title"></div>
+    <div class="text" id="text"></div>
+    <div class="hint">Click to open in OneNexa</div>
+  </div>
+  <button class="x" id="x" title="Close">×</button>
+</div>
+<audio id="ding" src="alert.wav" preload="auto"></audio>
+<script>
+  // What to show comes in the address (#...), as JSON. Clicking goes to onenexa-alert://open, closing to
+  // onenexa-alert://close: the main process catches both (this page has no other access to anything).
+  let a = {};
+  try { a = JSON.parse(decodeURIComponent(location.hash.slice(1))); } catch (e) { /* empty card */ }
+  const reminder = a.kind === 'reminder';
+  if (reminder) document.getElementById('card').classList.add('reminder');
+  document.getElementById('kind').textContent = reminder ? 'Reminder' : 'New task for you';
+  document.getElementById('title').textContent = a.title || '';
+  document.getElementById('text').textContent = a.text || '';
+  document.getElementById('card').addEventListener('click', () => { location.href = 'onenexa-alert://open'; });
+  document.getElementById('x').addEventListener('click', (e) => { e.stopPropagation(); location.href = 'onenexa-alert://close'; });
+  if (a.sound !== false) { const d = document.getElementById('ding'); d.volume = 0.9; d.play().catch(() => {}); }
+</script>
+</body>
+</html>

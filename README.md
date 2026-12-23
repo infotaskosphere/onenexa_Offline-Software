@@ -70,3 +70,10 @@ System Settings → Privacy & Security. A code-signing certificate (Windows) and
 ## Mobile app
 
 `mobile/` is OneNexa for Android and iPhone (Capacitor). See `mobile/README.md`. GitHub Actions builds `OneNexa.apk`.
+
+## 1.5.1
+- Opens at the sign-in page; "Remember me" keeps you signed in after the computer restarts.
+- A blue frame round the window, so the software is easy to tell from the website.
+- The desktop agent is built in: a separate Taskosphere Agent left on the computer is removed quietly.
+- Google and Microsoft sign-in open in your normal browser (they do not allow sign-in inside app windows).
+- Corner pop-ups with OneNexa's own sound for every new task given to you and every reminder due.
