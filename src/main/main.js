@@ -311,9 +311,10 @@ function askUpdate(info) {
   return new Promise((resolve) => {
     const p = new BrowserWindow({
       parent: win && win.isVisible() ? win : undefined, modal: !!(win && win.isVisible()),
-      width: 480, height: info.stage === 'ready' ? 240 : 400, frame: false, resizable: false, minimizable: false,
-      maximizable: false, fullscreenable: false, show: false, transparent: true, backgroundColor: '#00000000',
-      hasShadow: false, alwaysOnTop: !(win && win.isVisible()), skipTaskbar: !!(win && win.isVisible()),
+      width: 480, height: info.stage === 'ready' ? 250 : 420, frame: false, resizable: false, minimizable: false,
+      maximizable: false, fullscreenable: false, show: false, backgroundColor: '#ffffff',
+      // Square corners like OneNexa's own pop-ups; the system draws the shadow.
+      roundedCorners: false, hasShadow: true, alwaysOnTop: !(win && win.isVisible()), skipTaskbar: !!(win && win.isVisible()),
       webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
     });
     let done = false;

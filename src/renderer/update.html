@@ -5,35 +5,41 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self'">
 <title>OneNexa Agent update</title>
 <style>
-  html, body { margin:0; height:100%; background:transparent; font-family:"Segoe UI", system-ui, -apple-system, sans-serif; color:#0f172a; user-select:none; }
-  .card { box-sizing:border-box; height:100%; background:#fff; border-radius:14px; border:1px solid #cbd5e1; overflow:hidden; display:flex; flex-direction:column;
-          box-shadow:0 18px 44px rgba(15,23,42,.30); }
-  .head { display:flex; gap:14px; align-items:center; padding:18px 20px 14px; border-bottom:1px solid #e2e8f0; }
-  .head img { width:44px; height:44px; border-radius:10px; }
-  .kicker { font-size:11px; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:#1d4ed8; }
-  h1 { margin:2px 0 0; font-size:18px; line-height:1.3; }
-  .ver { margin-top:3px; font-size:12.5px; color:#475569; }
-  .ver b { color:#0f172a; }
-  .body { flex:1; min-height:0; overflow:auto; padding:14px 20px; font-size:13.5px; line-height:1.5; color:#334155; }
+  /* The same look as the pop-ups inside OneNexa (frontend components/ui/dialog.css): square corners, a navy header
+     band with an icon tile, a red square close button and a light footer. */
+  html, body { margin:0; height:100%; background:#fff; font-family:"Segoe UI", system-ui, -apple-system, sans-serif; color:#0f172a; user-select:none; }
+  .card { box-sizing:border-box; height:100%; background:#fff; border:1px solid #e2e8f0; overflow:hidden; display:flex; flex-direction:column; }
+  .head { position:relative; overflow:hidden; display:flex; gap:12px; align-items:center; padding:20px 64px 20px 24px; background:linear-gradient(135deg,#0D3B66,#1F6FB2); color:#fff; }
+  .head::after { content:""; position:absolute; right:-80px; top:-80px; width:224px; height:224px; opacity:.1; pointer-events:none; background:radial-gradient(circle,#fff 0%,transparent 70%); }
+  .tile { flex:0 0 auto; width:40px; height:40px; display:flex; align-items:center; justify-content:center; background:#fff; }
+  .tile img { width:28px; height:28px; }
+  .kicker { font-size:10px; line-height:1.4; letter-spacing:.2em; text-transform:uppercase; color:rgba(255,255,255,.6); }
+  h1 { margin:3px 0 0; font-size:18px; font-weight:700; line-height:1.3; }
+  .ver { margin-top:4px; font-size:13px; line-height:1.45; color:rgba(255,255,255,.78); }
+  .ver b { color:#fff; }
+  .x { position:absolute; right:16px; top:50%; margin-top:-16px; z-index:1; width:32px; height:32px; padding:0; display:flex; align-items:center; justify-content:center; background:#dc2626; border:1px solid #b91c1c; color:#fff; }
+  .x:hover { background:#b91c1c; }
+  .body { flex:1; min-height:0; overflow:auto; padding:18px 24px; font-size:13.5px; line-height:1.5; color:#334155; }
   .body p { margin:0 0 8px; }
-  ul { margin:0; padding-left:18px; }
+  ul { margin:0 0 8px; padding-left:18px; }
   li { margin:0 0 5px; }
-  .foot { display:flex; justify-content:flex-end; gap:10px; padding:14px 20px; background:#f8fafc; border-top:1px solid #e2e8f0; }
-  button { font:inherit; font-size:14px; font-weight:600; height:40px; padding:0 18px; border-radius:9px; cursor:pointer; }
+  .foot { display:flex; justify-content:flex-end; gap:8px; padding:14px 24px; background:#f8fafc; border-top:1px solid #e2e8f0; }
+  button { font:inherit; font-size:14px; font-weight:600; height:36px; padding:0 16px; border-radius:0; cursor:pointer; }
   .later { background:#fff; color:#0f172a; border:1px solid #cbd5e1; }
-  .go { background:#1d4ed8; color:#fff; border:0; }
+  .go { background:#1d4ed8; color:#fff; border:1px solid #1d4ed8; }
   .later:hover { background:#f1f5f9; } .go:hover { background:#1e40af; }
 </style>
 </head>
 <body>
 <div class="card">
   <div class="head">
-    <img src="onenexa-icon.png" alt="">
+    <div class="tile"><img src="onenexa-icon.png" alt=""></div>
     <div>
       <div class="kicker" id="kicker">Update available</div>
       <h1 id="title"></h1>
       <div class="ver" id="ver"></div>
     </div>
+    <button class="x" id="x" aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
   </div>
   <div class="body" id="body"></div>
   <div class="foot">
@@ -83,6 +89,7 @@
     }
   }
   $('later').onclick = () => { location.href = 'onenexa-update://later'; };
+  $('x').onclick = $('later').onclick;
 </script>
 </body>
 </html>
