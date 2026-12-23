@@ -18,6 +18,7 @@ const separateAgent = require('./separateAgent');
 const alertsMod = require('./alerts');
 const updatesMod = require('./updates');
 const startupMod = require('./startup');
+const linksMod = require('./links');
 const storeMod = require('./store');
 const syncMod = require('./sync');
 const apiMod = require('./api');
@@ -226,8 +227,10 @@ function createWindow() {
   // Links to other sites open in the normal browser.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (EXTERNAL_SIGN_IN.test(url)) { openSignInOutside(url); return { action: 'deny' }; }
-    if (isOneNexa(url)) return { action: 'allow' };
-    shell.openExternal(url);
+    const where = linksMod.destination(url, isOneNexa);
+    // plugins: the built-in PDF viewer, for documents the page opens to be read or printed.
+    if (where === 'window') return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, webPreferences: { plugins: true } } };
+    if (where === 'outside') shell.openExternal(url);
     return { action: 'deny' };
   });
   win.webContents.on('did-fail-load', (_e, code, _desc, url, isMain) => {

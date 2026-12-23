@@ -86,3 +86,4 @@ System Settings → Privacy & Security. A code-signing certificate (Windows) and
 - Closing the window keeps OneNexa in the tray; opening it again starts at the Taskosphere dashboard, not the page it was closed on.
 - 1.5.4: the built-in desktop agent now starts in the installed app (its libraries are unpacked next to it); every build checks this.
 - 1.5.5: a normal setup wizard on Windows (folder, desktop icon, start with Windows, Run OneNexa). Updates stay silent and keep those choices.
+- 1.5.5: printing and downloading documents opens inside OneNexa (no more "new app to open this about link").
