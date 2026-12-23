@@ -174,11 +174,6 @@ function showOnline() {
   win.loadURL(`${WEB_URL}/login`);
 }
 
-// The software looks a little different from the website: a blue frame round the window.
-const APP_FRAME_CSS = `
-  html::after { content: ""; position: fixed; inset: 0; border: 4px solid #1d4ed8; border-top-width: 5px;
-    pointer-events: none; z-index: 2147483647; box-shadow: inset 0 0 18px rgba(29, 78, 216, .22); }
-`;
 
 // Sign-in pages of Google and Microsoft (connecting Gmail or Outlook, signing in with Google) do not allow sign-in
 // inside an app's window. They open in the person's normal browser instead, as Claude and other desktop apps do;
@@ -192,7 +187,7 @@ function openSignInOutside(url) {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1400, height: 900, minWidth: 980, minHeight: 640, title: 'OneNexa', show: false, backgroundColor: '#1d4ed8',
+    width: 1400, height: 900, minWidth: 980, minHeight: 640, title: 'OneNexa', show: false, backgroundColor: '#ffffff',
     icon: path.join(__dirname, '..', '..', 'build', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, '..', 'preload', 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
@@ -217,7 +212,6 @@ function createWindow() {
   });
   win.webContents.on('did-finish-load', () => {
     if (!showingOffline) {
-      win.webContents.insertCSS(APP_FRAME_CSS).catch(() => {});
       readWebToken();
     } else report();
   });
