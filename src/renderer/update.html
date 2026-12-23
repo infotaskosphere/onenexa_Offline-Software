@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self'">
-<title>OneNexa update</title>
+<title>OneNexa Agent update</title>
 <style>
   html, body { margin:0; height:100%; background:transparent; font-family:"Segoe UI", system-ui, -apple-system, sans-serif; color:#0f172a; user-select:none; }
   .card { box-sizing:border-box; height:100%; background:#fff; border-radius:14px; border:1px solid #cbd5e1; overflow:hidden; display:flex; flex-direction:column;
@@ -51,13 +51,13 @@
   const para = (t) => { const p = document.createElement('p'); p.textContent = t; body.appendChild(p); };
   if (a.stage === 'ready') {
     $('kicker').textContent = 'Update ready';
-    $('title').textContent = 'OneNexa ' + a.version + ' is ready to install';
+    $('title').textContent = 'OneNexa Agent ' + a.version + ' is ready to install';
     $('ver').textContent = 'Restart OneNexa to finish. It takes a few seconds.';
     para('Your sign-in, settings and offline copy stay as they are. If you choose Later, the update is installed when you close OneNexa.');
     $('go').textContent = 'Restart now';
     $('go').onclick = () => { location.href = 'onenexa-update://restart'; };
   } else {
-    $('title').textContent = 'A new version of OneNexa is released';
+    $('title').textContent = 'A new OneNexa Agent update is released';
     const v = document.createElement('span');
     v.innerHTML = 'Version <b></b> · you have ';
     v.querySelector('b').textContent = a.version || '';

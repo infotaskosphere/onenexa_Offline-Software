@@ -4,7 +4,7 @@
  * Updating OneNexa without uninstalling it.
  *
  * After the person signs in, OneNexa looks for a newer release. If there is one it asks, in its own pop-up:
- * "A new version of OneNexa is released" with the version and what's new, and two buttons:
+ * "A new OneNexa Agent update is released" with the version and what's new, and two buttons:
  *   - Download and Install: downloads in the background (progress on the taskbar), then asks to restart. The new
  *     version installs over the old one; settings, sign-in and the offline copy stay.
  *   - Later: nothing now; the pop-up comes back at the next sign-in.
@@ -75,13 +75,13 @@ function create({ current, platform, updater, latestRelease, ask, progress = () 
     const choice = await offer(info.version, info.releaseNotes, 'available');
     if (choice !== 'install') return choice;
     downloading = true;
-    notify(`Downloading OneNexa ${info.version} in the background…`);
+    notify(`Downloading OneNexa Agent ${info.version} in the background…`);
     try {
       await updater.downloadUpdate();
     } catch (e) {
       downloading = false;
       progress(-1);
-      notify('The OneNexa update could not be downloaded. It will be offered again at the next sign-in.');
+      notify('The OneNexa Agent update could not be downloaded. It will be offered again at the next sign-in.');
       throw e;
     }
     downloading = false;
@@ -89,7 +89,7 @@ function create({ current, platform, updater, latestRelease, ask, progress = () 
     readyVersion = info.version;
     const again = await ask({ stage: 'ready', version: info.version, current, notes: [] });
     if (again === 'restart') updater.quitAndInstall(true, true);
-    else notify(`OneNexa ${info.version} will be installed when you close OneNexa.`);
+    else notify(`OneNexa Agent ${info.version} will be installed when you close OneNexa.`);
     return 'installed';
   }
 
