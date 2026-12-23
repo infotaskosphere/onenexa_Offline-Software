@@ -92,3 +92,4 @@ System Settings → Privacy & Security. A code-signing certificate (Windows) and
 - 1.5.9: with "Remember me" ticked, the e-mail and password are kept on the computer (encrypted by the system) and filled into the sign-in page.
 - 1.5.9: after connecting Google or Microsoft in the browser, OneNexa comes back to the front.
 - 1.5.10 (phone app): invoices and other documents can be saved as PDF or printed, and exported files go to Downloads.
+- 1.5.11 (phone app): the phone layout is tidied on every page; all modules show in two rows, and tabs, buttons, headings and forms are no longer cut off.
