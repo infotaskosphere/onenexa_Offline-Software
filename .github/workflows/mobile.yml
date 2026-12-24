@@ -6,7 +6,7 @@ name: Build OneNexa mobile app
 on:
   push:
     branches: [main]
-    tags: ['v*']
+    tags: ['v*', 'V*']
   workflow_dispatch:
 
 permissions:

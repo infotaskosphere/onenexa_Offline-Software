@@ -50,3 +50,9 @@ test('Mac: the button downloads the new version from the release', async () => {
   assert.equal(await up.onSignIn(), 'download');
   assert.deepEqual(opened, ['https://example.test/OneNexa-mac.dmg']);
 });
+
+test('a release named by date takes the app version from its notes', () => {
+  const { releaseVersion } = require('../src/main/updates');
+  assert.equal(releaseVersion({ tag_name: 'V1.5.08_2026', body: 'Version 1.5.12\n\n- Faster lists' }), '1.5.12');
+  assert.equal(releaseVersion({ tag_name: 'v1.5.3', body: 'New in this version\n- x' }), '1.5.3');
+});

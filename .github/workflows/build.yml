@@ -5,7 +5,7 @@ name: Build OneNexa software
 on:
   push:
     branches: [main]
-    tags: ['v*']
+    tags: ['v*', 'V*']
   pull_request:
   workflow_dispatch:
 

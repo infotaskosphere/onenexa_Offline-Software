@@ -23,6 +23,15 @@ function newer(a, b) {
   return false;
 }
 
+/**
+ * The app version a release carries. A release may be named by date (tag V1.5.08_2026), so its notes then say
+ * "Version 1.5.12"; otherwise the tag is the version.
+ */
+function releaseVersion(rel) {
+  const said = /^\W*version:?\s+(\d+\.\d+\.\d+)\b/im.exec(String(rel.body || ''));
+  return said ? said[1] : String(rel.tag_name || '').replace(/^v/i, '');
+}
+
 /** What's new, as short plain lines, from GitHub's release notes (HTML or Markdown). */
 function notesText(notes, maxLines = 8) {
   let s = Array.isArray(notes) ? notes.map((n) => (n && n.note) || '').join('\n') : String(notes || '');
@@ -95,8 +104,8 @@ function create({ current, platform, updater, latestRelease, ask, progress = () 
 
   async function checkMac() {
     const rel = await latestRelease();
-    if (!rel || !newer(rel.tag_name, current)) return 'none';
-    const version = String(rel.tag_name).replace(/^v/i, '');
+    const version = rel ? releaseVersion(rel) : '';
+    if (!rel || !newer(version, current)) return 'none';
     const choice = await offer(version, rel.body, 'mac');
     if (choice !== 'download') return choice;
     const dmg = (rel.assets || []).find((a) => /\.dmg$/i.test(a.name || ''));
@@ -130,4 +139,4 @@ function create({ current, platform, updater, latestRelease, ask, progress = () 
   return { onSignIn, onSignOut };
 }
 
-module.exports = { create, newer, notesText };
+module.exports = { releaseVersion, create, newer, notesText };
