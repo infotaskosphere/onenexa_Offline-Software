@@ -94,4 +94,5 @@ System Settings → Privacy & Security. A code-signing certificate (Windows) and
 - 1.5.10 (phone app): invoices and other documents can be saved as PDF or printed, and exported files go to Downloads.
 - 1.5.11: square tabs on every page and tidier layouts on computer and phone; on the phone all modules show in two rows, and tabs, buttons, headings and forms are no longer cut off.
 - 1.5.12 (release V1.5.08_2026): long lists open much faster; score cards show how every point was earned; tasks can be given across your companies; Compliance Tracker shows referred-by and auditor with full export and import.
-- 1.5.13 (release V1.5.10_2026): the client list is fetched every 30 minutes and compressed, not every minute, so the app uses far less internet. Activity Tracker (desktop agent 4.8.0) shows what was done on each office computer.
+- 1.5.13 (release V1.5.10_2026): the client list is fetched every 30 minutes and compressed, not every minute, so the app uses far less internet.
+- 1.5.14: Activity Tracker (desktop agent 4.8.0) shows what was done on each office computer.
