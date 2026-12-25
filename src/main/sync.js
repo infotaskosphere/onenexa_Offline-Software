@@ -43,6 +43,9 @@ const KIND_API = {
   clients: { list: '/clients', create: '/clients', one: (id) => `/clients/${encodeURIComponent(id)}`, update: 'PUT' },
 };
 const LOCAL_PREFIX = 'local-';
+// Large lists that change rarely are downloaded less often than the rest: the client list alone is over 1 MB, and
+// fetching it every minute used up the database's weekly allowance and slowed OneNexa for everyone.
+const REFRESH_EVERY_MS = { clients: 30 * 60 * 1000 };
 // Fields OneNexa sets itself: never sent back.
 const SERVER_FIELDS = new Set(['id', '_id', 'created_at', 'updated_at', 'created_by', 'created_by_name', 'assigned_to_name',
   'company_id', 'user_id', 'comments', 'completed_at']);
@@ -61,12 +64,14 @@ function stamp(r) {
   return 'h:' + crypto.createHash('sha1').update(JSON.stringify(keys.map((k) => [k, r[k]]))).digest('hex');
 }
 
-function create({ store, api, now = () => new Date().toISOString(), newId = () => LOCAL_PREFIX + Math.random().toString(36).slice(2, 12) }) {
+function create({ store, api, now = () => new Date().toISOString(), newId = () => LOCAL_PREFIX + Math.random().toString(36).slice(2, 12), clock = () => Date.now() }) {
   let pushing = null;
+  const fetchedAt = {};
 
   /** Refresh the copy from OneNexa. Local edits not yet sent are kept on top. */
-  async function refresh() {
+  async function refresh({ all = false } = {}) {
     for (const kind of Object.keys(KIND_API)) {
+      if (!all && REFRESH_EVERY_MS[kind] && fetchedAt[kind] !== undefined && clock() - fetchedAt[kind] < REFRESH_EVERY_MS[kind]) continue;
       const k = KIND_API[kind];
       let rows;
       try {
@@ -90,6 +95,7 @@ function create({ store, api, now = () => new Date().toISOString(), newId = () =
         if (rec.id.startsWith(LOCAL_PREFIX)) next[rec.id] = rec;
       }
       store.replaceAll(kind, next);
+      fetchedAt[kind] = clock();
     }
     store.setMeta({ refreshed_at: now() });
   }
@@ -236,9 +242,9 @@ function create({ store, api, now = () => new Date().toISOString(), newId = () =
   }
 
   /** Push what is waiting, then refresh. */
-  async function syncNow() {
+  async function syncNow(opts = {}) {
     const sent = await push();
-    await refresh();
+    await refresh({ all: opts.all || sent > 0 });           // "Sync now", or something was just sent: fetch everything
     return { sent, waiting: store.outbox().length, conflicts: store.conflicts().length };
   }
 

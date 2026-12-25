@@ -7,6 +7,7 @@
 
 const https = require('https');
 const http = require('http');
+const zlib = require('zlib');
 const { Offline } = require('./sync');
 
 const DEFAULT_BASE = process.env.ONENEXA_API_URL || 'https://tasko-commercial-backend-production.up.railway.app/api';
@@ -22,14 +23,18 @@ function create({ getToken, base = DEFAULT_BASE, timeoutMs = 30000, onUnauthoriz
       const req = lib.request(url, {
         method,
         headers: {
-          Authorization: `Bearer ${token}`, Accept: 'application/json', 'X-Client': 'onenexa-desktop',
+          Authorization: `Bearer ${token}`, Accept: 'application/json', 'Accept-Encoding': 'gzip', 'X-Client': 'onenexa-desktop',
           ...(payload ? { 'Content-Type': 'application/json', 'Content-Length': payload.length } : {}),
         },
       }, (res) => {
         const chunks = [];
         res.on('data', (c) => chunks.push(c));
         res.on('end', () => {
-          const text = Buffer.concat(chunks).toString('utf8');
+          let raw = Buffer.concat(chunks);
+          if (res.headers['content-encoding'] === 'gzip') {
+            try { raw = zlib.gunzipSync(raw); } catch { return reject(new Offline('OneNexa\'s answer arrived damaged.')); }
+          }
+          const text = raw.toString('utf8');
           let data = null;
           try { data = text ? JSON.parse(text) : null; } catch { data = text; }
           if (res.statusCode === 401) { onUnauthorized(); return reject(new Offline('Signed out: sign in again to sync.')); }

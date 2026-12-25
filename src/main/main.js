@@ -87,7 +87,7 @@ function trayMenu() {
   }
   return Menu.buildFromTemplate([
     { label: 'Open OneNexa', click: () => reopen() },
-    { label: 'Sync now', click: () => syncNow() },
+    { label: 'Sync now', click: () => syncNow({ all: true }) },
     { type: 'separator' },
     ...office,
     { label: 'Quit', click: () => { app.isQuitting = true; app.quit(); } },
@@ -182,10 +182,10 @@ function syncSoon(delay = 1500) {
   clearTimeout(syncTimer);
   syncTimer = setTimeout(syncNow, delay);
 }
-async function syncNow() {
+async function syncNow(opts) {
   if (!session || !token || !online()) return report();
   try {
-    lastStatus = { ...(await session.sync.syncNow()), ok: true, at: new Date().toISOString() };
+    lastStatus = { ...(await session.sync.syncNow(opts)), ok: true, at: new Date().toISOString() };
     if (lastStatus.sent) notify(`${lastStatus.sent} offline change${lastStatus.sent === 1 ? '' : 's'} sent to OneNexa.`);
   } catch (e) {
     lastStatus = { ok: false, error: e.message, at: new Date().toISOString(), ...session.sync.status() };

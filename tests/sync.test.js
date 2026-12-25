@@ -193,3 +193,20 @@ test('client contact details edited offline go to OneNexa', async () => {
   assert.equal(one.db.clients.p1.phone, '9909011111');
   assert.equal(one.db.clients.p1.company_name, 'Mehta Traders');        // the rest of the record kept
 });
+
+test('the client list is fetched again only after half an hour, unless everything is asked for', async () => {
+  const one = fakeOneNexa();
+  const store = storeMod.create(fs.mkdtempSync(path.join(os.tmpdir(), 'onenexa-')));
+  let t = 0;
+  const sync = syncMod.create({ store, api: one.api, clock: () => t });
+  const fetches = () => one.calls.filter(([m, p]) => m === 'GET' && p === '/clients').length;
+  await sync.syncNow();
+  t += 60 * 1000;
+  await sync.syncNow();
+  assert.equal(fetches(), 1);
+  await sync.syncNow({ all: true });
+  assert.equal(fetches(), 2);
+  t += 31 * 60 * 1000;
+  await sync.syncNow();
+  assert.equal(fetches(), 3);
+});
