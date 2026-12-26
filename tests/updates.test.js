@@ -43,6 +43,18 @@ test('Later: not asked again until the next sign-in; nothing asked when up to da
   assert.equal(await same.onSignIn(), 'none');
 });
 
+test('Later lasts four hours: someone who stays signed in is asked again', async () => {
+  let clock = 0;
+  let asks = 0;
+  const up = create({ current: '1.5.2', platform: 'win32', updater: fakeUpdater('1.5.3'), now: () => clock, ask: async () => { asks += 1; return 'later'; }, logger: { warn() {} } });
+  await up.onSignIn();
+  clock = 3 * 60 * 60 * 1000;
+  assert.equal(await up.onSignIn(), 'skip');
+  clock = 4 * 60 * 60 * 1000 + 1;
+  assert.equal(await up.onSignIn(), 'later');
+  assert.equal(asks, 2);
+});
+
 test('Mac: the button downloads the new version from the release', async () => {
   const opened = [];
   const up = create({ current: '1.5.2', platform: 'darwin', ask: async (i) => (i.stage === 'mac' ? 'download' : 'later'), openUrl: (x) => opened.push(x),

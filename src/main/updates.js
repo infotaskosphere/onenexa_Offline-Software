@@ -7,7 +7,9 @@
  * "A new OneNexa Agent update is released" with the version and what's new, and two buttons:
  *   - Download and Install: downloads in the background (progress on the taskbar), then asks to restart. The new
  *     version installs over the old one; settings, sign-in and the offline copy stay.
- *   - Later: nothing now; the pop-up comes back at the next sign-in.
+ *   - Later: nothing now; the pop-up comes back after four hours, or at the next sign-in.
+ *
+ * It also looks every few hours while the person stays signed in, so a new release is offered without signing out.
  *
  * Windows updates itself (electron-updater with the release's latest.yml). A Mac app can only replace itself when it
  * is signed by Apple, which OneNexa is not yet: there the button downloads the new version to open by hand.
@@ -61,18 +63,21 @@ function notesText(notes, maxLines = 8) {
  * @param {(url: string) => void} [o.openUrl]
  * @param {(text: string) => void} [o.notify]
  */
-function create({ current, platform, updater, latestRelease, ask, progress = () => {}, openUrl = () => {}, notify = () => {}, logger = console }) {
-  let laterFor = null;          // version put off with Later, until the next sign-in
+const LATER_MS = 4 * 60 * 60 * 1000;
+
+function create({ now = Date.now, current, platform, updater, latestRelease, ask, progress = () => {}, openUrl = () => {}, notify = () => {}, logger = console }) {
+  let laterFor = null;          // version put off with Later
+  let laterUntil = 0;
   let busy = false;
   let downloading = false;
   let readyVersion = null;
 
   async function offer(version, notes, kind) {
-    if (busy || downloading || version === laterFor || version === readyVersion) return 'skip';
+    if (busy || downloading || (version === laterFor && now() < laterUntil) || version === readyVersion) return 'skip';
     busy = true;
     try {
       const choice = await ask({ stage: kind, version, current, notes: notesText(notes) });
-      if (choice !== 'install' && choice !== 'download') { laterFor = version; return 'later'; }
+      if (choice !== 'install' && choice !== 'download') { laterFor = version; laterUntil = now() + LATER_MS; return 'later'; }
       return choice;
     } finally { busy = false; }
   }
@@ -113,7 +118,7 @@ function create({ current, platform, updater, latestRelease, ask, progress = () 
     return 'download';
   }
 
-  /** The person signed in: look for an update (once per sign-in). */
+  /** The person signed in, or a few hours have passed: look for an update. */
   async function onSignIn() {
     try {
       if (platform === 'win32' && updater) return await checkWindows();

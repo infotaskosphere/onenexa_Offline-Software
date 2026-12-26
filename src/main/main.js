@@ -468,6 +468,8 @@ app.whenReady().then(() => {
   startAgent();
   startAlerts();
   startUpdates();
+  // a release published while the person stays signed in is offered too
+  setInterval(() => { if (updates && webSignedIn) updates.onSignIn(); }, 60 * 60 * 1000);
   setInterval(readWebToken, TOKEN_CHECK_MS);
   setInterval(syncNow, SYNC_EVERY_MS);
   // Back online while the offline page is open: send the changes, then return to the full web app.
