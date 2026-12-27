@@ -4,7 +4,7 @@
  * Updating OneNexa without uninstalling it.
  *
  * After the person signs in, OneNexa looks for a newer release. If there is one it asks, in its own pop-up:
- * "A new OneNexa Agent update is released" with the version and what's new, and two buttons:
+ * "A new OneNexa software update is released" with the version and what's new, and two buttons:
  *   - Download and Install: downloads in the background (progress on the taskbar), then asks to restart. The new
  *     version installs over the old one; settings, sign-in and the offline copy stay.
  *   - Later: nothing now; the pop-up comes back after four hours, or at the next sign-in.
@@ -89,13 +89,13 @@ function create({ now = Date.now, current, platform, updater, latestRelease, ask
     const choice = await offer(info.version, info.releaseNotes, 'available');
     if (choice !== 'install') return choice;
     downloading = true;
-    notify(`Downloading OneNexa Agent ${info.version} in the background…`);
+    notify(`Downloading OneNexa ${info.version} in the background…`);
     try {
       await updater.downloadUpdate();
     } catch (e) {
       downloading = false;
       progress(-1);
-      notify('The OneNexa Agent update could not be downloaded. It will be offered again at the next sign-in.');
+      notify('The OneNexa software update could not be downloaded. It will be offered again at the next sign-in.');
       throw e;
     }
     downloading = false;
@@ -103,7 +103,7 @@ function create({ now = Date.now, current, platform, updater, latestRelease, ask
     readyVersion = info.version;
     const again = await ask({ stage: 'ready', version: info.version, current, notes: [] });
     if (again === 'restart') updater.quitAndInstall(true, true);
-    else notify(`OneNexa Agent ${info.version} will be installed when you close OneNexa.`);
+    else notify(`OneNexa ${info.version} will be installed when you close OneNexa.`);
     return 'installed';
   }
 
@@ -130,6 +130,9 @@ function create({ now = Date.now, current, platform, updater, latestRelease, ask
     }
   }
 
+  /** The person asked to update (the web page's button): check now, even if they said "Later" before. */
+  function checkNow() { laterFor = null; return onSignIn(); }
+
   /** Signed out: "Later" lasts until the next sign-in. */
   function onSignOut() { laterFor = null; }
 
@@ -141,7 +144,7 @@ function create({ now = Date.now, current, platform, updater, latestRelease, ask
     }
   }
 
-  return { onSignIn, onSignOut };
+  return { onSignIn, onSignOut, checkNow };
 }
 
 module.exports = { releaseVersion, create, newer, notesText };

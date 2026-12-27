@@ -17,6 +17,11 @@ This repository is OneNexa as Windows and Mac software. The server, web app and 
 - **The desktop agent is copied, not edited here**: change `dsc-agent/` in the main repository, then run
   `scripts/sync-agent.sh ../tasko-commecial`. Inside the software it runs with `TASKOSPHERE_AGENT_EMBEDDED=1`.
 
+## A desktop agent change is a software release
+People update one thing: this software. After any change to `dsc-agent/` in the main repository, run
+`scripts/sync-agent.sh ../tasko-commecial`, bump the version in `package.json` and publish a release, so installed
+copies are offered the update. Update pop-ups and notices say "OneNexa software", never "agent".
+
 ## Checks before pushing
 - `npm test`
 - GitHub Actions builds the Windows installer and the Mac app; check both pass.

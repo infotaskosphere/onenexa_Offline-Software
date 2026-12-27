@@ -68,3 +68,12 @@ test('a release named by date takes the app version from its notes', () => {
   assert.equal(releaseVersion({ tag_name: 'V1.5.08_2026', body: 'Version 1.5.12\n\n- Faster lists' }), '1.5.12');
   assert.equal(releaseVersion({ tag_name: 'v1.5.3', body: 'New in this version\n- x' }), '1.5.3');
 });
+
+test('the web page can start the update, even after Later', async () => {
+  let asks = 0;
+  const up = create({ current: '1.5.2', platform: 'win32', updater: fakeUpdater('1.5.3'), ask: async () => { asks += 1; return 'later'; }, logger: { warn() {} } });
+  await up.onSignIn();
+  assert.equal(await up.onSignIn(), 'skip');
+  assert.equal(await up.checkNow(), 'later');
+  assert.equal(asks, 2);
+});

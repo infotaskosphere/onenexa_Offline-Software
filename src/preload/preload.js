@@ -1,7 +1,7 @@
 'use strict';
 
 // The offline page (a file inside the software) gets the offline bridge. OneNexa's own pages get only the header
-// buttons (refresh, zoom, sync now, offline copy): five named actions, no data. Other sites get nothing.
+// buttons (refresh, zoom, sync now, offline copy, update the software): a few named actions, no data. Other sites get nothing.
 const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
 const ONENEXA = /^(?:[a-z0-9-]+\.)*onenexa\.in$/i;

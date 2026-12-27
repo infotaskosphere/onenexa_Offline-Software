@@ -448,6 +448,7 @@ ipcMain.handle('desktop:action', async (e, name) => {
     return { online: online(), waiting: st.waiting || 0, conflicts: st.conflicts || 0 };
   }
   if (name === 'offline') { showOffline(); return true; }
+  if (name === 'update') return updates ? updates.checkNow() : 'none';      // "Update software" on the web page's notice
   return null;
 });
 ipcMain.handle('offline:goOnline', () => { if (online()) showOnline(); return online(); });
