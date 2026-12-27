@@ -96,3 +96,4 @@ System Settings → Privacy & Security. A code-signing certificate (Windows) and
 - 1.5.12 (release V1.5.08_2026): long lists open much faster; score cards show how every point was earned; tasks can be given across your companies; Compliance Tracker shows referred-by and auditor with full export and import.
 - 1.5.13 (release V1.5.10_2026): the client list is fetched every 30 minutes and compressed, not every minute, so the app uses far less internet.
 - 1.5.14: Activity Tracker (desktop agent 4.8.0) shows what was done on each office computer.
+- 1.5.16 (release V1.5.13_2026): desktop agent 4.10.0 — DocMatic files and the ROC document history are kept on the super admin's computer.
