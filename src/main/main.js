@@ -13,7 +13,7 @@
 
 const path = require('path');
 const fs = require('fs');
-const { app, BrowserWindow, ipcMain, net, Menu, Tray, nativeImage, shell, dialog, safeStorage, Notification, screen, session: electronSession } = require('electron');
+const { app, BrowserWindow, ipcMain, net, Menu, Tray, nativeImage, shell, dialog, safeStorage, Notification, screen, powerMonitor, session: electronSession } = require('electron');
 const { execFile } = require('child_process');
 const separateAgent = require('./separateAgent');
 const alertsMod = require('./alerts');
@@ -385,6 +385,7 @@ function startAlerts() {
     show: showAlert,
     load: () => keep.load('alerts_since'),
     save: (v) => (v ? keep.save('alerts_since', v) : keep.remove('alerts_since')),
+    resting: () => powerMonitor.getSystemIdleTime() > 5 * 60,
   });
   alerts.start();
 }

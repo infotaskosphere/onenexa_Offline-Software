@@ -13,17 +13,21 @@
 const { Offline } = require('./sync');
 
 const EVERY_MS = 20000;
+const REST_EVERY_MS = 60000;   // nobody at the computer: ask less often
 
-function create({ api, show, load = () => null, save = () => {}, logger = console, everyMs = EVERY_MS }) {
+function create({ api, show, load = () => null, save = () => {}, logger = console, everyMs = EVERY_MS,
+  resting = () => false, restEveryMs = REST_EVERY_MS, now = Date.now }) {
   let since = load();
   const shown = new Set();
   let busy = false;
   let timer = null;
+  let askedAt = 0;
 
   async function tick() {
     const client = api();
     if (!client || busy) return 0;
     busy = true;
+    askedAt = now();
     try {
       const res = await client.get(`/desktop/alerts${since ? `?since=${encodeURIComponent(since)}` : ''}`);
       let n = 0;
@@ -43,12 +47,15 @@ function create({ api, show, load = () => null, save = () => {}, logger = consol
     } finally { busy = false; }
   }
 
-  function start() { if (!timer) { timer = setInterval(tick, everyMs); setTimeout(tick, 3000); } }
+  /** The timer's turn: skipped while the computer is left alone and it asked a moment ago. */
+  function due() { return resting() && now() - askedAt < restEveryMs ? Promise.resolve(0) : tick(); }
+
+  function start() { if (!timer) { timer = setInterval(due, everyMs); setTimeout(tick, 3000); } }
   function stop() { clearInterval(timer); timer = null; }
   /** Someone else signed in on this computer: start again from now. */
   function reset() { since = null; save(null); shown.clear(); }
 
-  return { start, stop, tick, reset };
+  return { start, stop, tick, due, reset };
 }
 
 module.exports = { create };

@@ -36,3 +36,22 @@ test('without internet it asks again later from the same point; signed out it do
   const none = alerts.create({ api: () => null, show: () => {} });
   assert.equal(await none.tick(), 0);
 });
+
+test('left alone, the computer asks once a minute; back at it, every time again', async () => {
+  let t = 100000;
+  let away = false;
+  let asked = 0;
+  const a = alerts.create({
+    api: () => ({ get: async () => { asked += 1; return { now: 'T', alerts: [] }; } }),
+    show: () => {}, logger: { warn() {} }, resting: () => away, now: () => t,
+  });
+  const minute = async () => { for (let i = 0; i < 3; i += 1) { t += 20000; await a.due(); } };
+  await minute();
+  assert.equal(asked, 3);
+  away = true;
+  await minute();
+  assert.equal(asked, 4);
+  away = false;
+  await minute();
+  assert.equal(asked, 7);
+});
