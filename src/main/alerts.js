@@ -12,7 +12,7 @@
 
 const { Offline } = require('./sync');
 
-const EVERY_MS = 20000;
+const EVERY_MS = 30000;     // a new task or reminder pops up within half a minute
 const REST_EVERY_MS = 60000;   // nobody at the computer: ask less often
 
 function create({ api, show, load = () => null, save = () => {}, logger = console, everyMs = EVERY_MS,
