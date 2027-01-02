@@ -97,3 +97,4 @@ System Settings → Privacy & Security. A code-signing certificate (Windows) and
 - 1.5.13 (release V1.5.10_2026): the client list is fetched every 30 minutes and compressed, not every minute, so the app uses far less internet.
 - 1.5.14: Activity Tracker (desktop agent 4.8.0) shows what was done on each office computer.
 - 1.5.16 (release V1.5.13_2026): desktop agent 4.10.0 — DocMatic files and the ROC document history are kept on the super admin's computer.
+- 1.5.21: desktop agent 4.13.0 — Databridge can put entries straight into TallyPrime open on this computer (or the office server) and read the client's ledger names from it.

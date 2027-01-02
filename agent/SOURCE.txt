@@ -1,1 +1,1 @@
-Copied from infotaskosphere/tasko-commecial dsc-agent 4.12.0 (commit ddac39c). Do not edit here: change it there and run scripts/sync-agent.sh.
+Copied from infotaskosphere/tasko-commecial dsc-agent 4.13.0 (commit adb914f1). Do not edit here: change it there and run scripts/sync-agent.sh.
